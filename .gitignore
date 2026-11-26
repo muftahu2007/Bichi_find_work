@@ -61,3 +61,6 @@ script.js
 *.njsproj
 *.sln
 *.sw?
+
+# Local SRS / diagram docs
+files (11)/
