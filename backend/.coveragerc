@@ -1,0 +1,20 @@
+[run]
+source = rentfind
+omit =
+    */migrations/*
+    */tests.py
+    */apps.py
+    manage.py
+    *wsgi.py
+    *asgi.py
+    *settings_prod.py
+    stress_test.py
+    verify_backend.py
+
+[report]
+exclude_lines =
+    pragma: no cover
+    def __str__
+    def __repr__
+    raise NotImplementedError
+    if __name__ == .__main__.:

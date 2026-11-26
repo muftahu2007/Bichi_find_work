@@ -1,0 +1,118 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { EyeOff, Search, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { removeWithUndo } from "@/components/rf/removal";
+import { ConfirmAction } from "@/components/rf/Shell";
+import { Section, useMe } from "@/components/rf/admin-ui";
+import { logAudit } from "@/lib/admin";
+import { CATEGORY_LABEL, DEAL_LABEL, formatListingPrice, type Listing } from "@/lib/data";
+import { listingSize } from "@/lib/land";
+import { actions, useStore } from "@/lib/store";
+
+export const Route = createFileRoute("/admin/listings")({ component: ListingsPage });
+
+function ListingsPage() {
+  const me = useMe()!;
+  const st = useStore();
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+  const rows = st.listings.filter(
+    (l) =>
+      !needle ||
+      l.title.toLowerCase().includes(needle) ||
+      l.ward.toLowerCase().includes(needle) ||
+      (st.agents.find((a) => a.id === l.agentId)?.name.toLowerCase().includes(needle) ?? false),
+  );
+
+  const unpublish = (l: Listing) => {
+    actions.setListingStatus(l.id, "unpublished");
+    logAudit(me.username, "Listing unpublished", `${l.title} (${l.ward})`);
+    toast.success("Listing unpublished");
+  };
+  const remove = (l: Listing) => {
+    removeWithUndo(l, me.username);
+  };
+
+  const markAvailable = (l: Listing) => {
+    actions.setAvailability(l.id, "available");
+    logAudit(me.username, "Listing marked available", `${l.title} (${l.ward})`);
+    toast.success("Marked available / An mayar Akwai");
+  };
+
+  const badge = (l: Listing) =>
+    l.status === "published" ? (
+      <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">Published</span>
+    ) : l.status === "unpublished" ? (
+      <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">Unpublished</span>
+    ) : (
+      <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">Draft</span>
+    );
+
+  return (
+    <Section title={`Listings (${st.listings.length})`}>
+      <label className="mb-4 flex items-center gap-2 rounded-lg border bg-card px-3 py-2">
+        <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <input
+          className="w-full bg-transparent text-sm outline-none"
+          placeholder="Search by title, ward or agent"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </label>
+      {rows.map((l) => {
+        const agent = st.agents.find((a) => a.id === l.agentId);
+        return (
+          <div key={l.id} className="card-base mb-3 flex flex-wrap items-start justify-between gap-3 p-4">
+            <div>
+              <p className="font-bold">
+                {l.title} <span className="text-sm font-normal text-muted-foreground">· {CATEGORY_LABEL[l.category]}</span>
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {DEAL_LABEL[l.deal]} · {formatListingPrice(l)} · {listingSize(l)} · {l.ward}
+                {l.areaName ? ` — ${l.areaName}` : ""} ·{" "}
+                {agent ? `${agent.name} (${agent.code})` : "agent removed"}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {badge(l)}
+              {l.availability === "taken" && (
+                <>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">Rented/Sold</span>
+                  <button type="button" className="btn-outline text-xs" onClick={() => markAvailable(l)}>Mark available</button>
+                </>
+              )}
+              {l.status === "published" && (
+                <ConfirmAction
+                  className="btn-outline text-xs"
+                  trigger={
+                    <>
+                      <EyeOff className="h-3.5 w-3.5" /> Unpublish
+                    </>
+                  }
+                  title={`Unpublish "${l.title}"?`}
+                  text="Visitors will no longer see this listing. The agent can publish it again."
+                  confirmLabel="Unpublish"
+                  onConfirm={() => unpublish(l)}
+                />
+              )}
+              <ConfirmAction
+                className="btn-outline text-destructive text-xs"
+                trigger={
+                  <>
+                    <Trash2 className="h-3.5 w-3.5" /> Remove
+                  </>
+                }
+                title={`Remove "${l.title}"?`}
+                text="This permanently deletes the listing. You will have 10 seconds to undo."
+                confirmLabel="Remove listing"
+                onConfirm={() => remove(l)}
+              />
+            </div>
+          </div>
+        );
+      })}
+      {rows.length === 0 && <p className="text-sm text-muted-foreground">No listings match your search.</p>}
+    </Section>
+  );
+}

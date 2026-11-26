@@ -1,0 +1,91 @@
+{
+  "source": "code-archive",
+  "artifact": "/mnt/user-uploads/flexible-shop-sizes.zip",
+  "app": "RentFind demo (TanStack Start, state in localStorage)",
+  "capabilities": [
+    {
+      "capability": "code",
+      "source": "uploaded ZIP export of same-template Lovable project",
+      "outcome": "copy src/, public/, styles.css, __root.tsx, AGENTS.md, roadmap.md, .lovable/north-star.md into project",
+      "status": "migrated",
+      "next_action": ""
+    },
+    {
+      "capability": "schema",
+      "source": "none (no database; localStorage demo state)",
+      "outcome": "nothing to migrate",
+      "status": "none",
+      "next_action": ""
+    },
+    {
+      "capability": "records",
+      "source": "demo data seeded in src/lib/data.ts (AGENT_ENQUIRIES sample list to be replaced by 6-8 seeded enquiries)",
+      "outcome": "records live in code seed; no external export needed",
+      "status": "migrated",
+      "next_action": ""
+    },
+    {
+      "capability": "auth",
+      "source": "simulated demo auth in localStorage (admin passwords, agent PINs)",
+      "outcome": "kept as-is; no external identity provider in source",
+      "status": "preserve",
+      "next_action": ""
+    },
+    {
+      "capability": "authorization",
+      "source": "role rules in src/lib/admin.ts and src/lib/portal.ts",
+      "outcome": "kept as-is",
+      "status": "preserve",
+      "next_action": ""
+    },
+    {
+      "capability": "storage",
+      "source": "uploaded listing photos bundled in src/assets",
+      "outcome": "copied with src/",
+      "status": "migrate",
+      "next_action": ""
+    },
+    {
+      "capability": "external providers",
+      "source": "none detected (no env vars, no third-party integrations)",
+      "outcome": "nothing to preserve",
+      "status": "none",
+      "next_action": ""
+    },
+    {
+      "capability": "public endpoints",
+      "source": "none detected",
+      "outcome": "nothing to preserve",
+      "status": "none",
+      "next_action": ""
+    },
+    {
+      "capability": "webhooks/schedules",
+      "source": "none detected",
+      "outcome": "nothing to preserve",
+      "status": "none",
+      "next_action": ""
+    },
+    {
+      "capability": "secrets",
+      "source": "none requested",
+      "outcome": "none needed",
+      "status": "none",
+      "next_action": ""
+    },
+    {
+      "capability": "cutover",
+      "source": "single preview project",
+      "outcome": "not applicable",
+      "status": "none",
+      "next_action": ""
+    },
+    {
+      "capability": "verification",
+      "source": "unit tests + build + browser check of badge and enquiry flows",
+      "outcome": "69 unit tests pass; build OK; browser walkthrough confirmed badge rule, enquiry recording on Call/WhatsApp/association taps, 60s dedupe, no recording on agent check page, agent enquiries page with per-listing counts and no cross-agent leak",
+      "status": "verified",
+      "next_action": ""
+    }
+  ]
+}
