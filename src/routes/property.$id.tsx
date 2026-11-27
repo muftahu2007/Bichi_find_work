@@ -149,9 +149,18 @@ function PropertyPage() {
           </dl>
 
           <h2 className="mt-6 text-lg font-bold">{t("Location")}</h2>
-          <div className="card-base mt-2 grid h-40 place-items-center bg-primary-soft text-center text-sm text-accent-foreground">
-            <div><MapPin className="mx-auto h-8 w-8" /><p className="mt-1 font-semibold">{l.landmark}, {l.ward}</p><p className="text-xs">{t("Map preview (demo)")}</p></div>
-          </div>
+          <a
+            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${l.landmark}, ${l.ward}, Bichi, Kano State, Nigeria`)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="card-base mt-2 grid h-40 place-items-center bg-primary-soft text-center text-sm text-accent-foreground transition-colors hover:bg-primary-soft/80"
+          >
+            <div>
+              <MapPin className="mx-auto h-8 w-8" />
+              <p className="mt-1 font-semibold">{l.landmark}, {l.ward}</p>
+              <p className="mt-1 text-xs font-medium underline">Open in Google Maps</p>
+            </div>
+          </a>
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
@@ -184,7 +193,9 @@ function PropertyPage() {
                 )}
               </div>
               {contact.managed && <div className="mt-3"><AssociationContact c={contact} listingId={l.id} /></div>}
-              <p className="mt-2 text-center text-xs text-muted-foreground">{t("Sample phone numbers in this demo.")}</p>
+              {import.meta.env.VITE_DEMO_MODE === "true" && (
+                <p className="mt-2 text-center text-xs text-muted-foreground">{t("Sample phone numbers in this demo.")}</p>
+              )}
             </div>
           )}
         </aside>
