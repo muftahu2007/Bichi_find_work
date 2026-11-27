@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, BadgeCheck } from "lucide-react";
 import { useState } from "react";
 import hero from "@/assets/hero.jpg";
@@ -8,8 +8,14 @@ import { Page } from "@/components/rf/Shell";
 import { compactFilters, DEFAULT_FILTERS, type Filters } from "@/lib/filters";
 import { publicListings, useStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
+import { getDeploymentSurface } from "@/lib/surface";
 
 export const Route = createFileRoute("/")({
+  beforeLoad: () => {
+    const surface = getDeploymentSurface();
+    if (surface === "agent") throw redirect({ to: "/agent" });
+    if (surface === "admin") throw redirect({ to: "/admin" });
+  },
   head: () => ({
     meta: [
       { property: "og:type", content: "website" },
