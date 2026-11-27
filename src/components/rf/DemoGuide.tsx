@@ -16,9 +16,10 @@ function resetDemo() {
   window.location.href = "/";
 }
 
-/** Floating demo helper shown on every page. Clearly labelled DEMO ONLY. */
+/** Floating demo helper shown only when VITE_DEMO_MODE=true. */
 export function DemoGuide() {
   const [open, setOpen] = useState(false);
+  if (import.meta.env.VITE_DEMO_MODE !== "true") return null;
   return (
     <div className="fixed bottom-20 right-4 z-40 flex flex-col items-end md:bottom-6">
       {open && (

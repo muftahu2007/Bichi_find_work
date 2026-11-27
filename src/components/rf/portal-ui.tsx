@@ -17,6 +17,7 @@ export function B({ t, className }: { t: Bi; className?: string }) {
 export const bi = (t: Bi) => `${t.en} / ${t.ha}`;
 
 export function DemoNote({ children }: { children: ReactNode }) {
+  if (import.meta.env.VITE_DEMO_MODE !== "true") return null;
   return (
     <p className="mt-2 flex items-start gap-1.5 text-xs text-warning">
       <FlaskConical className="mt-0.5 h-3.5 w-3.5 shrink-0" />

@@ -111,6 +111,7 @@ export function Page({ children }: { children: ReactNode }) {
 
 export function DemoBadge({ label }: { label: string }) {
   const t = useT();
+  if (import.meta.env.VITE_DEMO_MODE !== "true") return null;
   return (
     <div className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning">
       <FlaskConical className="h-4 w-4" />
