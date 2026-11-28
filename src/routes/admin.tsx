@@ -217,9 +217,10 @@ function AdminLogin() {
         username,
         recovery_code: code.trim().toUpperCase(),
         new_password: pw,
+        confirm_password: p2,
       });
       setCode("");
-      toast.success("Super Admin password reset. Sign in with your new password.");
+      toast.success("Password reset. Sign in with your new password.");
       go("login");
     } catch (err: any) {
       setError(err.message || "Recovery code not correct");

@@ -459,24 +459,12 @@ export const api = {
       recovery_code: string;
       username: string;
       new_password: string;
+      confirm_password: string;
     }) {
-      const res = await request<{
-        token: string;
-        role: "super_admin";
-        detail: string;
-      }>("auth/admin/superadmin-recovery/", {
+      return request<{ detail: string }>("auth/admin/superadmin-recovery/", {
         method: "POST",
         body: JSON.stringify(payload),
       });
-      setToken(res.token);
-      setAuthUser({
-        name: payload.username,
-        role: "super_admin",
-        status: "active",
-        mustChangePin: false,
-        username: payload.username,
-      });
-      return res;
     },
 
     async firstLoginSetup(payload: {
