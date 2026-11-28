@@ -503,7 +503,7 @@ export const api = {
     async firstLoginSetup(payload: {
       new_pin?: string;
       confirm_pin?: string;
-      security_question?: number;
+      security_question_id?: number;
       security_answer?: string;
       confirm_security_answer?: string;
       new_password?: string;
@@ -546,7 +546,7 @@ export const api = {
 
     async changeSecurityQuestion(payload: {
       current_pin: string;
-      security_question: number;
+      security_question_id: number;
       security_answer: string;
     }) {
       return request<{ detail: string }>("agent/change-security-question/", {

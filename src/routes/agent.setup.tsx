@@ -42,7 +42,7 @@ function Setup() {
         await api.auth.firstLoginSetup({
           new_pin: pin,
           confirm_pin: pin2,
-          security_question: q ?? undefined,
+          security_question_id: q ?? undefined,
           security_answer: a1,
           confirm_security_answer: a2,
         });
