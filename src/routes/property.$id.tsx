@@ -193,9 +193,6 @@ function PropertyPage() {
                 )}
               </div>
               {contact.managed && <div className="mt-3"><AssociationContact c={contact} listingId={l.id} /></div>}
-              {import.meta.env.VITE_DEMO_MODE === "true" && (
-                <p className="mt-2 text-center text-xs text-muted-foreground">{t("Sample phone numbers in this demo.")}</p>
-              )}
             </div>
           )}
         </aside>

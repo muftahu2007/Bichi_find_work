@@ -11,7 +11,6 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import { Header, BottomNav } from "../components/rf/Shell";
-import { DemoGuide } from "../components/rf/DemoGuide";
 import { Toaster } from "sonner";
 import { RemovalTicker } from "@/components/rf/removal";
 import appCss from "../styles.css?url";
@@ -126,7 +125,6 @@ function RootComponent() {
       <Header />
       <Outlet />
       <BottomNav />
-      <DemoGuide />
       <Toaster position="top-center" />
       <RemovalTicker />
     </QueryClientProvider>

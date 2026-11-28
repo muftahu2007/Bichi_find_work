@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Heart, Home, MessageSquare, Search, Briefcase, ShieldCheck, FlaskConical, Languages } from "lucide-react";
+import { Heart, Home, MessageSquare, Search, Briefcase, ShieldCheck, Languages } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { useT } from "@/lib/i18n";
 import { actions, useStore } from "@/lib/store";
@@ -107,18 +107,6 @@ export function BottomNav() {
 
 export function Page({ children }: { children: ReactNode }) {
   return <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 md:pb-12">{children}</main>;
-}
-
-export function DemoBadge({ label }: { label: string }) {
-  const t = useT();
-  if (import.meta.env.VITE_DEMO_MODE !== "true") return null;
-  return (
-    <div className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning">
-      <FlaskConical className="h-4 w-4" />
-      <strong>{t("Demo Mode")}</strong>
-      <span className="text-foreground/70">— {t(label)}. {t("Sample data only, saved in this browser.")}</span>
-    </div>
-  );
 }
 
 export function EmptyState({ icon: Icon, title, text, action }: { icon: typeof Home; title: string; text: string; action?: ReactNode }) {

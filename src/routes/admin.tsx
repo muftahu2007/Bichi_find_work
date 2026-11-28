@@ -2,12 +2,12 @@ import { createFileRoute, Link, notFound, Outlet } from "@tanstack/react-router"
 import { AlertTriangle, LogIn, LogOut } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DemoBadge, Page } from "@/components/rf/Shell";
-import { Countdown, DemoNote } from "@/components/rf/portal-ui";
+import { Page } from "@/components/rf/Shell";
+import { Countdown } from "@/components/rf/portal-ui";
 import { AError, AField, PwInput, useMe } from "@/components/rf/admin-ui";
 import {
-  adminLogin, changePassword, completeReset, getAdmin, MSG_FORGOT, randomToken, requestReset, setAdmin,
-  useAdmin, useAdminReady, useRecoveryCode,
+  adminLogin, changePassword, getAdmin, MSG_FORGOT, setAdmin,
+  useAdmin, useAdminReady,
 } from "@/lib/admin";
 import { api, getToken } from "@/lib/api";
 import { isSurfaceEnabled } from "@/lib/surface";
@@ -79,7 +79,6 @@ function TopBar() {
   const me = useMe()!;
   return (
     <>
-      <DemoBadge label="Association Dashboard" />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="font-bold">{me.name} <span className="text-sm font-normal text-muted-foreground">· {me.username} · {me.role === "super" ? "Super Admin" : "Admin"}</span></p>
         <button className="btn-outline px-3! py-2! text-sm" onClick={logout}><LogOut className="h-4 w-4" /> Log out</button>
@@ -189,11 +188,14 @@ function AdminLogin() {
     setError(r.error);
     setLockedUntil(r.lockedUntil ?? 0);
   };
-  const forgot = (e: React.FormEvent) => {
+  const forgot = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = requestReset(getAdmin(), email, randomToken(), Date.now());
-    setAdmin(r.state);
-    setToken(r.token);
+    setError(null);
+    try {
+      await api.auth.adminForgotPassword(email);
+    } catch {
+      // Always show the same message whether the email exists or not (security)
+    }
     go("sent");
   };
   const reset = (e: React.FormEvent) => {
@@ -205,19 +207,27 @@ function AdminLogin() {
     setToken(null);
     go("login");
   };
-  const recover = (e: React.FormEvent) => {
+  const recover = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = useRecoveryCode(getAdmin(), code, pw, p2, Date.now());
-    setAdmin(r.state);
-    if (r.error) return setError(r.error);
-    setCode("");
-    toast.success("Super Admin password reset. That recovery code is now used up.");
-    go("login");
+    setError(null);
+    if (pw !== p2) return setError("Passwords do not match");
+    if (!username) return setError("Enter your Super Admin username");
+    try {
+      await api.auth.superAdminRecovery({
+        username,
+        recovery_code: code.trim().toUpperCase(),
+        new_password: pw,
+      });
+      setCode("");
+      toast.success("Super Admin password reset. Sign in with your new password.");
+      go("login");
+    } catch (err: any) {
+      setError(err.message || "Recovery code not correct");
+    }
   };
 
   return (
     <div className="mx-auto max-w-sm">
-      <DemoBadge label="Association Dashboard" />
       {mode === "login" && (
         <form onSubmit={login} className="card-base space-y-4 p-5">
           <h1 className="text-xl font-extrabold">Admin sign in</h1>
@@ -231,7 +241,6 @@ function AdminLogin() {
             <button type="button" onClick={() => go("forgot")}>Forgot password</button>
             <button type="button" onClick={() => go("recovery")}>Use a recovery code</button>
           </div>
-          <DemoNote>Passwords and the 5-try / 15-minute lock run in this browser only.</DemoNote>
         </form>
       )}
       {mode === "forgot" && (
@@ -245,15 +254,6 @@ function AdminLogin() {
       {mode === "sent" && (
         <div className="card-base space-y-4 p-5">
           <p role="status" className="font-semibold">{MSG_FORGOT}</p>
-          <div className="rounded-lg border border-dashed border-warning/50 p-3 text-sm">
-            <p className="font-bold text-warning">DEMO: simulated email inbox</p>
-            {token ? (
-              <>
-                <p className="mt-1 text-muted-foreground">No real email is sent. This is the link that email would contain.</p>
-                <button className="btn-primary mt-2 w-full" onClick={() => go("reset")}>Open reset link</button>
-              </>
-            ) : <p className="mt-1 text-muted-foreground">No email was sent (address not registered or not active).</p>}
-          </div>
           <button type="button" className="btn-outline w-full" onClick={() => go("login")}>Back to sign in</button>
         </div>
       )}
@@ -270,6 +270,7 @@ function AdminLogin() {
         <form onSubmit={recover} className="card-base space-y-4 p-5">
           <h1 className="text-xl font-extrabold">Use a recovery code</h1>
           <p className="text-sm text-muted-foreground">For the Super Admin only. Each code works once.</p>
+          <AField label="Super Admin username"><input className="input-base" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /></AField>
           <AField label="Recovery code"><input className="input-base uppercase" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXX-XXXX" /></AField>
           <PwInput label="New password" value={pw} onChange={setPw} autoComplete="new-password" />
           <PwInput label="New password again" value={p2} onChange={setP2} autoComplete="new-password" />

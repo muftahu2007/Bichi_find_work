@@ -352,7 +352,7 @@ export function ListingForm({
       <aside className="lg:sticky lg:top-24 lg:self-start">
         <p className="mb-2 text-sm font-semibold text-muted-foreground">{t("Live preview")}</p>
         <PropertyCard l={preview} />
-        <p className="mt-2 text-xs text-muted-foreground">{t("This is how visitors will see your listing. Saving keeps it in this browser only (demo).")}</p>
+        <p className="mt-2 text-xs text-muted-foreground">{t("This is how visitors will see your listing.")}</p>
       </aside>
     </div>
   );

@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Eye, EyeOff, FlaskConical, LogOut } from "lucide-react";
+import { Eye, EyeOff, LogOut } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { getState } from "@/lib/store";
@@ -17,13 +17,7 @@ export function B({ t, className }: { t: Bi; className?: string }) {
 export const bi = (t: Bi) => `${t.en} / ${t.ha}`;
 
 export function DemoNote({ children }: { children: ReactNode }) {
-  if (import.meta.env.VITE_DEMO_MODE !== "true") return null;
-  return (
-    <p className="mt-2 flex items-start gap-1.5 text-xs text-warning">
-      <FlaskConical className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-      <span><strong>Demo:</strong> {children}</span>
-    </p>
-  );
+  return null;
 }
 
 export function ErrorBox({ error }: { error: Bi | null }) {
