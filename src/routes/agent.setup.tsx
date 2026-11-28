@@ -6,7 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { B, DemoNote, ErrorBox, QuestionSelect, SecretInput, useGuardedAction } from "@/components/rf/portal-ui";
 import { answerError, completeSetup, demoTempCheck, getPortal, newPinError, setPortal, type Bi } from "@/lib/portal";
-import { api, getToken } from "@/lib/api";
+import { api, getAuthUser, getToken, setAuthUser } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/setup")({ component: Setup });
 
@@ -46,12 +46,15 @@ function Setup() {
           security_answer: a1,
           confirm_security_answer: a2,
         });
-      }
-    } catch (apiErr: any) {
-      if (apiErr.message) {
-        setError({ en: apiErr.message, ha: apiErr.message });
+        const user = getAuthUser();
+        if (user) setAuthUser({ ...user, mustChangePin: false });
+        toast.success("Setup complete / An gama saiti");
+        navigate({ to: "/agent/listings" });
         return;
       }
+    } catch (apiErr: any) {
+      setError({ en: apiErr.message || "Setup failed", ha: apiErr.message || "Saiti bai yi nasara ba" });
+      return;
     }
 
     const { state, error: err } = completeSetup(getPortal(), id, pin, pin2, q, a1, a2);

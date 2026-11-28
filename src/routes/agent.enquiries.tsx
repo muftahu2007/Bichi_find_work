@@ -3,7 +3,7 @@ import { MessageSquare, Phone, Users } from "lucide-react";
 import { EmptyState } from "@/components/rf/Shell";
 import { B } from "@/components/rf/portal-ui";
 import { countPerListing, enquiriesForAgent } from "@/lib/enquiries";
-import { sessionValid, usePortal } from "@/lib/portal";
+import { getActiveAgentSession, usePortal } from "@/lib/portal";
 import { useStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 
@@ -18,7 +18,7 @@ const CH = {
 function MyEnquiries() {
   const portal = usePortal();
   const { listings, agents, enquiries } = useStore();
-  const me = sessionValid(portal, agents)?.agent.id;
+  const me = getActiveAgentSession(portal, agents)?.agent.id;
   const t = useT();
   // SRS FR-22: only enquiries for this agent's own listings, newest first.
   const rows = me ? enquiriesForAgent(enquiries, listings, me) : [];

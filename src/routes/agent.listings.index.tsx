@@ -6,7 +6,7 @@ import { ConfirmAction, EmptyState } from "@/components/rf/Shell";
 import { B, useGuardedAction } from "@/components/rf/portal-ui";
 import { formatListingPrice, type Listing } from "@/lib/data";
 import { listingSize } from "@/lib/land";
-import { sessionValid, usePortal } from "@/lib/portal";
+import { getActiveAgentSession, usePortal } from "@/lib/portal";
 import { actions, useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/agent/listings/")({ component: MyListings });
@@ -21,7 +21,7 @@ function MyListings() {
   const portal = usePortal();
   const { listings, agents } = useStore();
   const guard = useGuardedAction();
-  const me = sessionValid(portal, agents)?.agent.id;
+  const me = getActiveAgentSession(portal, agents)?.agent.id;
   const mine = listings.filter((l) => l.agentId === me);
 
   const setAvail = (l: Listing, availability: Listing["availability"]) => {

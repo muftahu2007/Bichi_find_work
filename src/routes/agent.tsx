@@ -3,7 +3,8 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/rf/Shell";
 import { bi, LogoutButton } from "@/components/rf/portal-ui";
-import { MSG, portalLogout, sessionValid, usePortal, usePortalReady } from "@/lib/portal";
+import { MSG, getActiveAgentSession, portalLogout, usePortal, usePortalReady } from "@/lib/portal";
+import { api, setToken } from "@/lib/api";
 import { useStore, useStoreReady } from "@/lib/store";
 import { isSurfaceEnabled } from "@/lib/surface";
 
@@ -44,14 +45,20 @@ function AgentLayout() {
   const ready = portalReady && storeReady;
   const path = norm(useLocation({ select: (l) => l.pathname }));
   const navigate = useNavigate();
-  const v = sessionValid(portal, agents);
+  const v = getActiveAgentSession(portal, agents);
   const suspended = v?.agent.status === "suspended";
   const target = ready ? redirectFor(path, !!v && !suspended, !!v?.acc.mustChangePin) : null;
 
   useEffect(() => {
     if (!ready) return;
-    if (suspended) { portalLogout(); toast.error(bi(MSG.suspended)); }
-    else if (portal.session && !v) portalLogout();
+    if (suspended) {
+      api.auth.logout().catch(() => {});
+      setToken(null);
+      portalLogout();
+      toast.error(bi(MSG.suspended));
+    } else if (portal.session && !v) {
+      portalLogout();
+    }
     if (target) navigate({ to: target, replace: true });
   }, [ready, suspended, target, portal.session, v, navigate]);
 

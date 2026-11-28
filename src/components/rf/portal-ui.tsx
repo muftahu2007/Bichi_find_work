@@ -3,7 +3,8 @@ import { Eye, EyeOff, LogOut } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { getState } from "@/lib/store";
-import { getPortal, portalLogout, QUESTIONS, sessionValid, MSG, type Bi } from "@/lib/portal";
+import { getActiveAgentSession, getPortal, portalLogout, QUESTIONS, MSG, type Bi } from "@/lib/portal";
+import { api, setToken } from "@/lib/api";
 
 /** English text with Hausa underneath. */
 export function B({ t, className }: { t: Bi; className?: string }) {
@@ -94,8 +95,10 @@ export function Countdown({ until, onDone }: { until: number; onDone?: () => voi
 export function useGuardedAction() {
   const navigate = useNavigate();
   return (): string | null => {
-    const v = sessionValid(getPortal(), getState().agents);
+    const v = getActiveAgentSession(getPortal(), getState().agents);
     if (!v || v.agent.status !== "active") {
+      api.auth.logout().catch(() => {});
+      setToken(null);
       portalLogout();
       if (v) toast.error(bi(MSG.suspended));
       navigate({ to: "/agent" });
@@ -108,7 +111,15 @@ export function useGuardedAction() {
 export function LogoutButton() {
   const navigate = useNavigate();
   return (
-    <button className="btn-outline px-3! py-2! text-sm" onClick={() => { portalLogout(); navigate({ to: "/agent" }); }}>
+    <button
+      className="btn-outline px-3! py-2! text-sm"
+      onClick={() => {
+        api.auth.logout().catch(() => {});
+        setToken(null);
+        portalLogout();
+        navigate({ to: "/agent" });
+      }}
+    >
       <LogOut className="h-4 w-4" /> Log out / Fita
     </button>
   );

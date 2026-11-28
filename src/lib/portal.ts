@@ -3,6 +3,7 @@
 // PINs/answers server-side and enforce lockouts there.
 import { useSyncExternalStore } from "react";
 import { demoHash, normalizePhone } from "./auth";
+import { getAuthUser, getToken } from "./api";
 import type { Agent } from "./data";
 
 export interface Bi { en: string; ha: string }
@@ -214,6 +215,36 @@ export function sessionValid(s: PortalState, agents: Agent[]) {
   const acc = agent ? s.accounts[agent.id] : undefined;
   if (!agent || !acc || acc.sessionVersion !== s.session.version) return null;
   return { agent, acc };
+}
+
+/**
+ * Returns the active agent session from the real Django auth token if present,
+ * falling back to the local demo portal session.
+ */
+export function getActiveAgentSession(s: PortalState, agents: Agent[]): { agent: Agent; acc: Account } | null {
+  const token = getToken();
+  const user = getAuthUser();
+  if (token && user && user.role === "agent") {
+    const id = user.agentId || String(user.id ?? "");
+    return {
+      agent: {
+        id,
+        code: user.agentId || id,
+        name: user.name,
+        phone: user.phone || "",
+        ...(user.email ? { email: user.email } : {}),
+        ward: "",
+        status: user.status === "suspended" ? "suspended" : "active",
+        joined: "",
+      },
+      acc: {
+        pinHash: "live_session",
+        mustChangePin: user.mustChangePin,
+        sessionVersion: 1,
+      },
+    };
+  }
+  return sessionValid(s, agents);
 }
 
 // ---------- browser store ----------
