@@ -36,7 +36,7 @@ function Login() {
         setError({ en: "Too many wrong PINs. Try again in 15 minutes", ha: "PIN ba daidai ba sau da yawa. Sake gwadawa bayan minti 15" });
         return;
       }
-      if (apiErr.status === 400 || apiErr.status === 401) {
+      if (apiErr.status && apiErr.status > 0) {
         setError({ en: apiErr.message || "Phone or PIN not correct", ha: "Lamba ko PIN ba daidai ba ne" });
         setPin("");
         return;

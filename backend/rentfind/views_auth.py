@@ -13,6 +13,7 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.authtoken.models import Token
 
 from .base_views import BaseRentFindAPIView
+from .permissions import IsAdmin
 from .models import User, ResetToken, RecoveryCode, AuditLog, log_audit
 from .constants import RESET_LINK_EXPIRY_MINUTES, MAX_RESET_LINKS_PER_HOUR
 from .security import (
@@ -558,6 +559,47 @@ class SuperAdminRecoveryView(APIView):
             log_audit(user.username, "Super Admin recovered by recovery code", user.username)
 
         return Response({'detail': 'Access restored. You may now log in with your new password.'}, status=status.HTTP_200_OK)
+
+
+class AdminChangeOwnPasswordView(BaseRentFindAPIView):
+    """
+    Administrator or Super Admin changes their own password.
+    Requires current password confirmation.
+    """
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def post(self, request):
+        user = request.user
+        current_password = request.data.get('current_password', '')
+        new_password = request.data.get('new_password', '')
+        confirm_password = request.data.get('confirm_password', '')
+
+        if not current_password or not new_password or not confirm_password:
+            return Response({'detail': 'All password fields are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not user.check_password(current_password):
+            user.record_failed_login()
+            log_audit(user.username, "failed password change (wrong current password)", user.username)
+            return Response({'detail': 'Current password is incorrect.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if new_password != confirm_password:
+            return Response({'detail': 'Passwords do not match.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        valid_pwd, pwd_err = validate_admin_password(
+            new_password,
+            username=user.username,
+            current_password_hash=user.password,
+        )
+        if not valid_pwd:
+            return Response({'detail': pwd_err}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            user.set_password(new_password)
+            user.pin_changed_at = timezone.now()
+            user.save()
+            log_audit(user.username, "password changed", user.username)
+
+        return Response({'detail': 'Password changed successfully.'}, status=status.HTTP_200_OK)
 
 
 class LogoutView(APIView):

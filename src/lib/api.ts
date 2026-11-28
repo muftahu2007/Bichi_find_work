@@ -454,22 +454,26 @@ export const api = {
     async adminLogin(username: string, password: string) {
       const res = await request<{
         token: string;
+        user_id: number;
         role: "admin" | "super_admin";
         status: "active" | "deactivated";
         must_change_pin: boolean;
         username: string;
         name: string;
+        email?: string;
       }>("auth/admin/login/", {
         method: "POST",
         body: JSON.stringify({ username, password }),
       });
       setToken(res.token);
       setAuthUser({
+        id: res.user_id,
         name: res.name,
         role: res.role,
         status: res.status,
         mustChangePin: res.must_change_pin,
         username: res.username,
+        email: res.email,
       });
       return res;
     },
@@ -481,7 +485,12 @@ export const api = {
       });
     },
 
-    async adminResetPassword(payload: { token: string; new_password: string }) {
+    async adminResetPassword(payload: {
+      email: string;
+      token: string;
+      new_password: string;
+      confirm_password: string;
+    }) {
       return request<{ detail: string }>("auth/admin/reset-password/", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -548,6 +557,7 @@ export const api = {
       current_pin: string;
       security_question_id: number;
       security_answer: string;
+      confirm_security_answer: string;
     }) {
       return request<{ detail: string }>("agent/change-security-question/", {
         method: "POST",
@@ -764,6 +774,17 @@ export const api = {
       temporary_password: string;
     }> {
       return request(`admin/administrators/${id}/reissue-credential/`, { method: "POST" });
+    },
+
+    async changePassword(payload: {
+      current_password: string;
+      new_password: string;
+      confirm_password: string;
+    }) {
+      return request<{ detail: string }>("admin/change-password/", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
     },
 
     async changeOwnEmail(payload: { current_password: string; new_email: string }) {

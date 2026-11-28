@@ -25,7 +25,7 @@ function Setup() {
     e.preventDefault();
     const id = guard();
     if (!id) return;
-    const err = newPinError(pin, pin2) ?? demoTempCheck(getPortal(), id, pin);
+    const err = newPinError(pin, pin2) ?? (getToken() ? null : demoTempCheck(getPortal(), id, pin));
     setError(err);
     if (!err) setStep(2);
   };

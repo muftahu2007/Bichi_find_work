@@ -2,7 +2,7 @@ import { logAudit } from "@/lib/admin";
 import { findAgent } from "@/lib/portal";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { B, Countdown, DemoNote, ErrorBox, SecretInput } from "@/components/rf/portal-ui";
+import { B, Countdown, ErrorBox, SecretInput } from "@/components/rf/portal-ui";
 import { getPortal, QUESTIONS, resetPin, resetQuestion, setPortal, type Bi } from "@/lib/portal";
 import { isValidPhone } from "@/lib/auth";
 import { getState } from "@/lib/store";
@@ -32,13 +32,13 @@ function Forgot() {
         return;
       }
     } catch (apiErr: any) {
-      if (apiErr.status === 400 || apiErr.status === 404) {
-        setError({ en: apiErr.message || "No security question set for this phone", ha: "Babu tambayar tsaro da aka saita don wannan lambar waya" });
-        return;
-      }
       if (apiErr.status === 429) {
         setLockedUntil(Date.now() + 30 * 60_000);
         setError({ en: "Too many wrong attempts. Try again in 30 minutes", ha: "An gwada ba daidai ba sau da yawa. Sake gwadawa bayan minti 30" });
+        return;
+      }
+      if (apiErr.status && apiErr.status !== 0) {
+        setError({ en: apiErr.message || "No security question set for this phone", ha: "Babu tambayar tsaro da aka saita don wannan lambar waya" });
         return;
       }
     }
@@ -58,13 +58,13 @@ function Forgot() {
       });
       return setDone(true);
     } catch (apiErr: any) {
-      if (apiErr.status === 400) {
-        setError({ en: apiErr.message || "Answer or details not correct", ha: "Amsa ko bayanai ba daidai ba ne" });
-        return;
-      }
       if (apiErr.status === 429) {
         setLockedUntil(Date.now() + 30 * 60_000);
         setError({ en: "Too many wrong answers. Try again in 30 minutes", ha: "Amsa ba daidai ba sau da yawa. Sake gwadawa bayan minti 30" });
+        return;
+      }
+      if (apiErr.status && apiErr.status !== 0) {
+        setError({ en: apiErr.message || "Answer or details not correct", ha: "Amsa ko bayanai ba daidai ba ne" });
         return;
       }
     }
@@ -117,7 +117,6 @@ function Forgot() {
           <button className="btn-primary w-full" disabled={lockedUntil > Date.now()}>Reset PIN / Sake saita PIN</button>
         </form>
       )}
-      <DemoNote>No email or SMS. 3 wrong answers lock reset for 30 minutes; a third lock in one day locks for 10 hours. Checked in this browser only.</DemoNote>
       <Link to="/agent" className="mt-3 block text-center text-sm font-semibold text-primary">Back to sign in / Koma shiga</Link>
     </div>
   );

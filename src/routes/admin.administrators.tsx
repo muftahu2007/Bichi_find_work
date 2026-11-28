@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmAction } from "@/components/rf/Shell";
 import { AError, AField, OnceBox, Section, SuperOnly, useMe } from "@/components/rf/admin-ui";
-import { createAdmin, getAdmin, randomPassword, setAdmin, setAdminActive, useAdmin } from "@/lib/admin";
-import { api, getToken } from "@/lib/api";
+import { createAdmin, getAdmin, randomPassword, setAdmin, setAdminActive, useAdmin, type Admin } from "@/lib/admin";
+import { api, getToken, type BackendAdminUser } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/administrators")({
   component: () => (
@@ -15,13 +15,56 @@ export const Route = createFileRoute("/admin/administrators")({
   ),
 });
 
+function mapBackendAdmin(a: BackendAdminUser, existing?: Admin): Admin {
+  return {
+    id: String(a.id),
+    name: a.name,
+    username: a.username,
+    email: a.email,
+    ...(a.phone ? { phone: a.phone } : {}),
+    role: a.role === "super_admin" ? "super" : "admin",
+    active: a.status === "active",
+    pwHash: existing?.pwHash ?? "live_session",
+    mustChangePw: a.must_change_pin,
+    sessionVersion: existing?.sessionVersion ?? 1,
+  };
+}
+
+async function syncBackendAdmins() {
+  const list = await api.admin.getAdministrators();
+  const current = getAdmin();
+  const mapped = list.map((a) => {
+    const existing = current.admins.find(
+      (x) => x.id === String(a.id) || x.username.toLowerCase() === a.username.toLowerCase()
+    );
+    return mapBackendAdmin(a, existing);
+  });
+  setAdmin({ ...current, admins: mapped });
+}
+
 function AdminsPage() {
   const me = useMe()!;
   const s = useAdmin();
   const [showForm, setShowForm] = useState(false);
   const [once, setOnce] = useState<{ title: string; values: string[] } | null>(null);
 
-  const toggle = (id: string, active: boolean) => {
+  useEffect(() => {
+    if (!getToken() || me.role !== "super") return;
+    syncBackendAdmins().catch(() => {});
+  }, [me.role]);
+
+  const toggle = async (id: string, active: boolean) => {
+    if (getToken()) {
+      try {
+        if (active) await api.admin.reactivateAdministrator(id);
+        else await api.admin.deactivateAdministrator(id);
+        await syncBackendAdmins().catch(() => {});
+        toast.success(active ? "Administrator reactivated" : "Administrator deactivated");
+      } catch (err: any) {
+        toast.error(err.message || "Could not update administrator");
+      }
+      return;
+    }
     const r = setAdminActive(getAdmin(), me, id, active, Date.now());
     setAdmin(r.state);
     if (r.error) {
@@ -109,17 +152,20 @@ function NewAdminForm({ onDone, onOnce }: { onDone: () => void; onOnce: (o: { ti
           email: email.trim().toLowerCase(),
           phone: phone.trim() || undefined,
         });
+        await syncBackendAdmins().catch(() => {});
         if (res.temporary_password) {
           onOnce({
             title: `Temporary password for ${username.trim().toLowerCase()}`,
             values: [res.temporary_password],
           });
-          onDone();
-          return;
+        } else {
+          toast.success("Administrator created");
         }
-      } catch (err: any) {
-        if (err.message) return setErr(err.message);
+        onDone();
+      } catch (apiErr: any) {
+        setErr(apiErr.message || "Could not create administrator");
       }
+      return;
     }
     const tempPw = randomPassword();
     const r = createAdmin(getAdmin(), me, { name, username, email, phone }, tempPw, Date.now());

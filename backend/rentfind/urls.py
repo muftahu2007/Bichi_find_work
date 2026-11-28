@@ -19,6 +19,7 @@ from .views_auth import (
     AdminLoginView,
     AdminForgotPasswordRequestView,
     AdminResetPasswordSubmitView,
+    AdminChangeOwnPasswordView,
     SuperAdminRecoveryView,
     LogoutView
 )
@@ -111,6 +112,7 @@ urlpatterns = [
     path('admin/locations/areas/<int:pk>/', AdminAreaDetailUpdateView.as_view(), name='admin-area-detail'),
 
     path('admin/audit-logs/', AdminAuditLogListView.as_view(), name='admin-audit-logs'),
+    path('admin/change-password/', AdminChangeOwnPasswordView.as_view(), name='admin-change-password'),
     path('admin/settings/', AdminSettingsView.as_view(), name='admin-settings'),
     path('admin/settings/association-number/', SuperAdminSetAssociationNumberView.as_view(), name='superadmin-set-association-number'),
 

@@ -5,9 +5,26 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { B, DemoNote, ErrorBox, QuestionSelect, SecretInput, useGuardedAction } from "@/components/rf/portal-ui";
-import { changePin, changeQuestion, getPortal, setPortal, type Bi } from "@/lib/portal";
+import { answerError, changePin, changeQuestion, getPortal, MSG, newPinError, setPortal, type Bi } from "@/lib/portal";
+import { api, getToken } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/security")({ component: Security });
+
+function mapAgentSecurityError(err: any): Bi {
+  const msg = String(err?.message || "").trim();
+  const low = msg.toLowerCase();
+  if (low.includes("current pin is incorrect") || low.includes("current pin not correct")) {
+    return MSG.badCurrentPin;
+  }
+  if (low.includes("do not match")) return MSG.pinMismatch;
+  if (low.includes("easy to guess")) return MSG.pinObvious;
+  if (low.includes("different from")) return MSG.pinSameOld;
+  if (low.includes("6 digits")) return MSG.pinFormat;
+  if (low.includes("same answer twice")) return MSG.answerMismatch;
+  if (low.includes("at least 2 characters")) return MSG.answerShort;
+  if (low.includes("valid security question")) return MSG.noQuestion;
+  return { en: msg || "Could not update security settings", ha: msg || "Ba a iya sabunta tsaro ba" };
+}
 
 function Security() {
   return (
@@ -26,10 +43,27 @@ function PinForm() {
   const [p1, setP1] = useState("");
   const [p2, setP2] = useState("");
   const [error, setError] = useState<Bi | null>(null);
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = guard();
     if (!id) return;
+    if (getToken()) {
+      if (!cur) return setError(MSG.badCurrentPin);
+      const pe = newPinError(p1, p2);
+      if (pe) return setError(pe);
+      if (p1 === cur) return setError(MSG.pinSameOld);
+      try {
+        await api.agent.changePin({ current_pin: cur, new_pin: p1, confirm_pin: p2 });
+        setError(null);
+        setCur("");
+        setP1("");
+        setP2("");
+        toast.success("PIN changed / An canza PIN");
+      } catch (err: any) {
+        setError(mapAgentSecurityError(err));
+      }
+      return;
+    }
     const r = changePin(getPortal(), id, cur, p1, p2);
     setError(r.error);
     if (!r.error) { setPortal(r.state); logAudit(who(id), "Agent changed PIN", who(id)); setCur(""); setP1(""); setP2(""); toast.success("PIN changed / An canza PIN"); }
@@ -53,10 +87,32 @@ function QuestionForm() {
   const [a1, setA1] = useState("");
   const [a2, setA2] = useState("");
   const [error, setError] = useState<Bi | null>(null);
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = guard();
     if (!id) return;
+    if (getToken()) {
+      if (!cur) return setError(MSG.badCurrentPin);
+      const ae = answerError(q, a1, a2);
+      if (ae) return setError(ae);
+      try {
+        await api.agent.changeSecurityQuestion({
+          current_pin: cur,
+          security_question_id: q!,
+          security_answer: a1,
+          confirm_security_answer: a2,
+        });
+        setError(null);
+        setCur("");
+        setQ(null);
+        setA1("");
+        setA2("");
+        toast.success("Question changed / An canza tambaya");
+      } catch (err: any) {
+        setError(mapAgentSecurityError(err));
+      }
+      return;
+    }
     const r = changeQuestion(getPortal(), id, cur, q, a1, a2);
     setError(r.error);
     if (!r.error) { setPortal(r.state); logAudit(who(id), "Agent changed security question", who(id)); setCur(""); setQ(null); setA1(""); setA2(""); toast.success("Question changed / An canza tambaya"); }

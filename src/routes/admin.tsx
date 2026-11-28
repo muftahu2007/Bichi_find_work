@@ -1,15 +1,15 @@
 import { createFileRoute, Link, notFound, Outlet } from "@tanstack/react-router";
 import { AlertTriangle, LogIn, LogOut } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/rf/Shell";
 import { Countdown } from "@/components/rf/portal-ui";
 import { AError, AField, PwInput, useMe } from "@/components/rf/admin-ui";
 import {
-  adminLogin, changePassword, getAdmin, MSG_FORGOT, setAdmin,
+  adminLogin, changePassword, completeReset, getAdmin, MSG_FORGOT, passwordError, setAdmin,
   useAdmin, useAdminReady,
 } from "@/lib/admin";
-import { api, getToken } from "@/lib/api";
+import { api, getToken, setToken } from "@/lib/api";
 import { isSurfaceEnabled } from "@/lib/surface";
 
 export const Route = createFileRoute("/admin")({
@@ -39,6 +39,17 @@ function AdminLayout() {
   const ready = useAdminReady();
   const s = useAdmin();
   const me = useMe();
+
+  useEffect(() => {
+    if (!ready || !me || me.mustChangePw || !getToken()) return;
+    api.admin.getSettings().then((res) => {
+      const current = getAdmin();
+      const num = res.association_contact_number?.trim() || "";
+      const nextAssoc = num ? { call: num, whatsapp: current.association?.whatsapp || num } : null;
+      setAdmin({ ...current, association: nextAssoc });
+    }).catch(() => {});
+  }, [ready, me?.id, me?.mustChangePw]);
+
   if (!ready) return <Page><p className="text-muted-foreground">Loading…</p></Page>;
   if (!me) return <Page><AdminLogin /></Page>;
   if (me.mustChangePw) return <Page><TopBar /><FirstPassword /></Page>;
@@ -95,15 +106,27 @@ function FirstPassword() {
   const [error, setError] = useState<string | null>(null);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     if (getToken()) {
+      const pe = passwordError(p1, p2, me.username);
+      if (pe) return setError(pe);
       try {
         await api.auth.firstLoginSetup({
           new_password: p1,
           confirm_password: p2,
         });
+        const current = getAdmin();
+        setAdmin({
+          ...current,
+          admins: current.admins.map((a) =>
+            a.id === me.id ? { ...a, mustChangePw: false } : a
+          ),
+        });
+        toast.success("Password changed");
       } catch (err: any) {
-        if (err.message) return setError(err.message);
+        setError(err.message || "Could not change password");
       }
+      return;
     }
     const r = changePassword(getAdmin(), me.id, cur, p1, p2, Date.now());
     setAdmin(r.state);
@@ -145,28 +168,28 @@ function AdminLogin() {
     try {
       const res = await api.auth.adminLogin(username, pw);
       const current = getAdmin();
-      let adminObj = current.admins.find(
-        (a) => a.username.toLowerCase() === username.toLowerCase()
+      const uid = String(res.user_id ?? res.username);
+      const existing = current.admins.find(
+        (a) => a.id === uid || a.username.toLowerCase() === res.username.toLowerCase()
       );
-      if (!adminObj) {
-        adminObj = {
-          id: String(res.username),
-          name: res.name || username,
-          username: res.username,
-          email: `${res.username}@rentfind.ng`,
-          role: res.role === "super_admin" ? "super" : "admin",
-          active: true,
-          pwHash: "live_session",
-          mustChangePw: res.must_change_pin,
-          sessionVersion: 1,
-        };
-        current.admins.push(adminObj);
-      } else {
-        adminObj.mustChangePw = res.must_change_pin;
-      }
+      const adminObj = {
+        id: uid,
+        name: res.name || username,
+        username: res.username,
+        email: res.email || existing?.email || `${res.username}@rentfind.ng`,
+        role: (res.role === "super_admin" ? "super" : "admin") as "super" | "admin",
+        active: true,
+        pwHash: "live_session",
+        mustChangePw: res.must_change_pin,
+        sessionVersion: existing?.sessionVersion ?? 1,
+      };
+      const admins = existing
+        ? current.admins.map((a) => (a === existing ? adminObj : a))
+        : [...current.admins, adminObj];
       setAdmin({
         ...current,
-        session: { adminId: adminObj.id, version: 1 },
+        admins,
+        session: { adminId: adminObj.id, version: adminObj.sessionVersion },
       });
       return;
     } catch (apiErr: any) {
@@ -175,7 +198,7 @@ function AdminLogin() {
         setError("Too many wrong password attempts. Try again in 15 minutes");
         return;
       }
-      if (apiErr.status === 400 || apiErr.status === 401) {
+      if (apiErr.status && apiErr.status > 0) {
         setError(apiErr.message || "Username or password not correct");
         setPw("");
         return;
@@ -198,14 +221,23 @@ function AdminLogin() {
     }
     go("sent");
   };
-  const reset = (e: React.FormEvent) => {
+  const reset = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = completeReset(getAdmin(), token ?? "", pw, p2, Date.now());
-    setAdmin(r.state);
-    if (r.error) return setError(r.error);
-    toast.success("Password changed. Sign in with the new password.");
-    setToken(null);
-    go("login");
+    setError(null);
+    if (pw !== p2) return setError("Passwords do not match");
+    try {
+      await api.auth.adminResetPassword({
+        email,
+        token: token ?? "",
+        new_password: pw,
+        confirm_password: p2,
+      });
+      toast.success("Password changed. Sign in with the new password.");
+      setToken(null);
+      go("login");
+    } catch (err: any) {
+      setError(err.message || "Invalid or expired reset link");
+    }
   };
   const recover = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,11 +1,31 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useAdmin } from "@/lib/admin";
+import { useEffect } from "react";
+import { getAdmin, setAdmin, useAdmin } from "@/lib/admin";
+import { api, getToken } from "@/lib/api";
 import { Section } from "@/components/rf/admin-ui";
 
 export const Route = createFileRoute("/admin/audit")({ component: AuditPage });
 
 function AuditPage() {
   const s = useAdmin();
+
+  useEffect(() => {
+    if (!getToken()) return;
+    api.admin.getAuditLogs().then((logs) => {
+      const current = getAdmin();
+      setAdmin({
+        ...current,
+        audit: logs.map((e) => ({
+          id: String(e.id),
+          at: new Date(e.timestamp).getTime(),
+          actor: e.actor,
+          action: e.action,
+          target: e.target,
+        })),
+      });
+    }).catch(() => {});
+  }, []);
+
   return (
     <Section title={`Audit log (${s.audit.length})`}>
       <p className="mb-4 text-sm text-muted-foreground">
