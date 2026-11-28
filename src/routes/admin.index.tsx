@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Pencil, Plus, Send, UserRoundX, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmAction } from "@/components/rf/Shell";
 import { AError, AField, OnceBox, Section, useMe } from "@/components/rf/admin-ui";
@@ -15,7 +15,7 @@ import {
 import type { Agent } from "@/lib/data";
 import { actions, useStore } from "@/lib/store";
 import { getPortal, hasLongResetLock, issueTempPin, removeAccount, setPortal, usePortal } from "@/lib/portal";
-import { api, getToken } from "@/lib/api";
+import { api, getToken, transformBackendAgent } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/")({ component: AgentsPage });
 
@@ -28,6 +28,15 @@ function AgentsPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [once, setOnce] = useState<{ title: string; values: string[] } | null>(null);
 
+  useEffect(() => {
+    if (!getToken()) return;
+    api.admin.getAgents().then((list) => {
+      if (Array.isArray(list)) {
+        actions.setAgents(list.map(transformBackendAgent));
+      }
+    }).catch(() => {});
+  }, []);
+
   const target = (a: Agent) => `${a.name} (${a.code})`;
 
   const create = async (f: AgentInput, setErr: (e: string | null) => void) => {
@@ -39,24 +48,28 @@ function AgentsPage() {
 
     if (getToken()) {
       try {
-        const wards = await api.admin.getWards().catch(() => []);
+        const wards = await api.admin.getWards();
         const matchedWard = wards.find((w) => w.name.toLowerCase() === f.ward.toLowerCase()) || wards[0];
-        if (matchedWard) {
-          const res = await api.admin.createAgent({
-            name: f.name.trim(),
-            phone: f.phone.trim(),
-            agent_id: code,
-            home_ward: matchedWard.id,
-            email: f.email.trim() || undefined,
-          });
-          if (res.temporary_pin) {
-            setOnce({ title: `Temporary PIN for ${f.name.trim()}`, values: [res.temporary_pin] });
-            setShowForm(false);
-            return;
-          }
+        if (!matchedWard) {
+          return setErr("No wards found on the server. Add a ward in Wards & areas (or run seed_locations) first.");
         }
+        const res = await api.admin.createAgent({
+          name: f.name.trim(),
+          phone: f.phone.trim(),
+          agent_id: code,
+          home_ward: matchedWard.id,
+          email: f.email.trim() || undefined,
+        });
+        const list = await api.admin.getAgents().catch(() => null);
+        if (Array.isArray(list)) actions.setAgents(list.map(transformBackendAgent));
+        else actions.addAgent(transformBackendAgent(res));
+        if (res.temporary_pin) {
+          setOnce({ title: `Temporary PIN for ${f.name.trim()}`, values: [res.temporary_pin] });
+        }
+        setShowForm(false);
+        return;
       } catch (backendErr: any) {
-        if (backendErr.message) return setErr(backendErr.message);
+        return setErr(backendErr.message || "Could not create agent on the server.");
       }
     }
 
@@ -77,9 +90,22 @@ function AgentsPage() {
     setShowForm(false);
   };
 
-  const save = (id: string, before: Agent) => (f: AgentInput, setErr: (e: string | null) => void) => {
+  const save = (id: string, before: Agent) => async (f: AgentInput, setErr: (e: string | null) => void) => {
     const err = agentFormError(st.agents, f, id, s.admins);
     if (err) return setErr(err);
+    if (getToken()) {
+      try {
+        const wards = await api.admin.getWards().catch(() => []);
+        const matchedWard = wards.find((w) => w.name.toLowerCase() === f.ward.toLowerCase());
+        await api.admin.updateAgent(id, {
+          name: f.name.trim(),
+          ...(matchedWard ? { home_ward: matchedWard.id } : {}),
+          email: f.email.trim() || null,
+        });
+      } catch (backendErr: any) {
+        return setErr(backendErr.message || "Could not update agent on the server.");
+      }
+    }
     actions.updateAgent(id, {
       name: f.name.trim(),
       phone: f.phone.trim(),
@@ -93,7 +119,17 @@ function AgentsPage() {
     void before;
   };
 
-  const issue = (a: Agent) => {
+  const issue = async (a: Agent) => {
+    if (getToken()) {
+      try {
+        const res = await api.admin.reissueCredential(a.id);
+        setOnce({ title: `Temporary PIN for ${a.name}`, values: [res.temporary_pin] });
+        return;
+      } catch (err: any) {
+        toast.error(err.message || "Could not issue temporary PIN");
+        return;
+      }
+    }
     const pin = randomPin();
     // A replacement PIN deletes the saved security question and ends all sessions.
     setPortal(issueTempPin(getPortal(), a.id, pin));
@@ -101,13 +137,30 @@ function AgentsPage() {
     setOnce({ title: `Temporary PIN for ${a.name}`, values: [pin] });
   };
 
-  const setStatus = (a: Agent, status: Agent["status"]) => {
+  const setStatus = async (a: Agent, status: Agent["status"]) => {
+    if (getToken()) {
+      try {
+        if (status === "suspended") await api.admin.suspendAgent(a.id);
+        else await api.admin.reinstateAgent(a.id);
+      } catch (err: any) {
+        toast.error(err.message || "Could not update agent status");
+        return;
+      }
+    }
     actions.setAgentStatus(a.id, status);
     logAudit(me.username, status === "suspended" ? "Agent suspended" : "Agent reinstated", target(a));
     toast.success(status === "suspended" ? "Agent suspended" : "Agent reinstated");
   };
 
-  const remove = (a: Agent) => {
+  const remove = async (a: Agent) => {
+    if (getToken()) {
+      try {
+        await api.admin.removeAgent(a.id);
+      } catch (err: any) {
+        toast.error(err.message || "Could not remove agent");
+        return;
+      }
+    }
     // Removing an agent also deletes all of that agent's listings.
     actions.removeAgent(a.id);
     setPortal(removeAccount(getPortal(), a.id));

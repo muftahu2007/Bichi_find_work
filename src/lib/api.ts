@@ -70,6 +70,33 @@ export interface ApiError {
   fieldErrors?: Record<string, string[]>;
 }
 
+function friendlyHttpError(status: number): string {
+  if (status === 400) return "Request could not be processed. Please check your details and try again.";
+  if (status === 401) return "Invalid credentials. Please check and try again.";
+  if (status === 403) return "You do not have permission to perform this action.";
+  if (status === 404) return "The requested item could not be found.";
+  if (status === 429) return "Too many attempts. Please wait a few minutes and try again.";
+  if (status >= 500) return "Something went wrong on the server. Please try again shortly.";
+  return "Request failed. Please try again.";
+}
+
+function extractErrorMessage(status: number, data: unknown, isJson: boolean): string {
+  if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    if (typeof obj["detail"] === "string" && obj["detail"].trim()) {
+      return obj["detail"];
+    }
+    for (const val of Object.values(obj)) {
+      if (typeof val === "string" && val.trim()) return val;
+      if (Array.isArray(val) && typeof val[0] === "string" && val[0].trim()) return val[0];
+    }
+  }
+  if (isJson && typeof data === "string" && data.trim() && data.length < 200 && !/<[a-z][\s\S]*>/i.test(data)) {
+    return data.trim();
+  }
+  return friendlyHttpError(status);
+}
+
 async function request<T>(
   endpoint: string,
   options: RequestInit = {},
@@ -89,10 +116,19 @@ async function request<T>(
     headers["Authorization"] = `Token ${token}`;
   }
 
-  const res = await fetch(url, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } catch {
+    const err: ApiError = {
+      status: 0,
+      message: "Unable to reach the server. Please check your connection and try again.",
+    };
+    throw err;
+  }
 
   if (res.status === 204) {
     return {} as T;
@@ -100,7 +136,8 @@ async function request<T>(
 
   let data: any;
   const contentType = res.headers.get("content-type") || "";
-  if (contentType.includes("application/json")) {
+  const isJson = contentType.includes("application/json");
+  if (isJson) {
     try {
       data = await res.json();
     } catch {
@@ -111,16 +148,12 @@ async function request<T>(
   }
 
   if (!res.ok) {
+    const message = extractErrorMessage(res.status, data, isJson);
     const err: ApiError = {
       status: res.status,
-      message:
-        typeof data === "object" && data?.detail
-          ? data.detail
-          : typeof data === "string" && data.length < 200
-          ? data
-          : `HTTP error ${res.status}`,
-      detail: data?.detail,
-      fieldErrors: typeof data === "object" ? data : undefined,
+      message,
+      detail: typeof data === "object" ? data?.detail : undefined,
+      fieldErrors: typeof data === "object" && data !== null ? data : undefined,
     };
     throw err;
   }

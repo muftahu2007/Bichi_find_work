@@ -162,6 +162,7 @@ export const actions = {
     set(() => r.state);
     r.finalized.forEach((p) => logAudit(p.actor, "Listing removed", auditTarget(p.listing)));
   },
+  setAgents: (agents: Agent[]) => set((s) => ({ ...s, agents })),
   addAgent: (a: Agent) => set((s) => ({ ...s, agents: [a, ...s.agents], creds: { ...s.creds, [a.id]: {} } })),
   updateAgent: (id: string, p: Partial<Agent>) =>
     set((s) => ({ ...s, agents: s.agents.map((a) => (a.id === id ? { ...a, ...p } : a)) })),
