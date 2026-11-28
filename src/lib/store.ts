@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { AGENTS, LISTINGS, ENQUIRY_SEED, type Agent, type AgentEnquiry, type ContactChannel, type Listing } from "./data";
+import { type Agent, type AgentEnquiry, type ContactChannel, type Listing } from "./data";
 import { demoHash, type Credentials } from "./auth";
 import type { Lang } from "./i18n";
 import { migrateArea, migrateLand } from "./land";
@@ -26,19 +26,13 @@ export interface State {
   myContacts: MyContact[];
 }
 
-const KEY = "rentfind-demo-v7";
-// Seeded agents a1 and a2 already chose a PIN (unknown to everyone);
-// the rest are waiting for the admin to send a setup code.
-const SEED_CREDS: Credentials = {
-  a1: { pinHash: demoHash("a1", "908172") },
-  a2: { pinHash: demoHash("a2", "561029") },
-};
+const KEY = "rentfind-store-v1";
 const initial: State = {
-  listings: LISTINGS.map((l) => cleanListing({ ...l, ownerAuthorized: true })),
-  agents: AGENTS,
-  enquiries: ENQUIRY_SEED,
+  listings: [],
+  agents: [],
+  enquiries: [],
   saved: [],
-  creds: SEED_CREDS,
+  creds: {},
   session: null,
   lang: "en",
   pendingRemovals: [],
@@ -56,19 +50,12 @@ export function cleanListing(l: Listing): Listing {
 }
 
 function migrate(raw: Partial<State>): State {
-  const agents = (raw.agents ?? initial.agents).map((a, i) => ({
+  const agents = (raw.agents ?? []).map((a, i) => ({
     ...a,
-    code: a.code ?? AGENTS.find((s) => s.id === a.id)?.code ?? `RF-${String(100 + i)}`,
+    code: a.code ?? `RF-${String(100 + i)}`,
   }));
-  // Refresh demo photos on seeded listings and add any new demo listings.
-  const seed = new Map(LISTINGS.map((l) => [l.id, l]));
-  const saved = (raw.listings ?? initial.listings).map((l) => {
-    const s = seed.get(l.id);
-    return s && l.images.some((src) => typeof src === "string" && src.startsWith("/")) ? { ...l, images: s.images } : l;
-  });
-  const have = new Set(saved.map((l) => l.id));
-  const listings = [...saved, ...initial.listings.filter((l) => !have.has(l.id))].map(cleanListing);
-  return { ...initial, ...raw, agents, listings, creds: { ...SEED_CREDS, ...(raw.creds ?? {}) } };
+  const listings = (raw.listings ?? []).map(cleanListing);
+  return { ...initial, ...raw, agents, listings, creds: raw.creds ?? {} };
 }
 
 function load() {
@@ -226,16 +213,9 @@ export const actions = {
   syncWithBackend: async () => {
     try {
       const backendListings = await api.public.getListings();
-      if (backendListings && Array.isArray(backendListings) && backendListings.length > 0) {
+      if (Array.isArray(backendListings)) {
         const transformed = backendListings.map(transformBackendListing);
-        // M5 FIX: Merge backend listings with local ones instead of a full replace.
-        // This prevents local agent edits or unsaved listings from being wiped when the
-        // backend returns a different set (e.g., after a migration or partial sync).
-        set((s) => {
-          const backendIds = new Set(transformed.map((t) => t.id));
-          const localOnly = s.listings.filter((l) => !backendIds.has(l.id));
-          return { ...s, listings: [...transformed, ...localOnly] };
-        });
+        set((s) => ({ ...s, listings: transformed }));
       }
     } catch {
       /* offline fallback: keep existing listings */

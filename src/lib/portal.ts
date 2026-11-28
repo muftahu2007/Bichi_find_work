@@ -218,8 +218,17 @@ export function sessionValid(s: PortalState, agents: Agent[]) {
 
 // ---------- browser store ----------
 
-const KEY = "rentfind-agent-portal-v1";
-let state: PortalState = seedPortal();
+export function emptyPortal(): PortalState {
+  return {
+    accounts: {},
+    loginAttempts: {},
+    resetAttempts: {},
+    session: null,
+  };
+}
+
+const KEY = "rentfind-agent-portal-v2";
+let state: PortalState = emptyPortal();
 const server = state;
 let loaded = false;
 const subs = new Set<() => void>();
@@ -229,7 +238,7 @@ function load() {
   loaded = true;
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) state = { ...seedPortal(), ...JSON.parse(raw) };
+    if (raw) state = { ...emptyPortal(), ...JSON.parse(raw) };
   } catch { /* ignore */ }
 }
 

@@ -3,7 +3,6 @@ import { ImagePlus, Save, Send, X } from "lucide-react";
 import {
   CATEGORY_LABEL,
   HOUSE_TYPES,
-  IMAGE_POOL,
   SHOP_TYPES,
   WARDS,
   type Category,
@@ -323,11 +322,6 @@ export function ListingForm({
               </label>
             )}
           </div>
-          {d.images.length === 0 && (
-            <button type="button" className="mt-2 text-xs font-semibold text-primary underline" onClick={() => set("images", IMAGE_POOL[d.category])}>
-              {t("No photos to hand? Use sample photos (demo)")}
-            </button>
-          )}
           {photoMsg && <p className="mt-1 text-xs font-semibold text-destructive" role="alert">{photoMsg}</p>}
           {err("images") && <p className="mt-1 text-xs font-semibold text-destructive" role="alert">{err("images")}</p>}
         </div>
