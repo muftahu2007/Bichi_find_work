@@ -1,76 +1,50 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ListingForm, EMPTY_DRAFT, draftFromListing } from "@/components/rf/ListingForm";
+import { ListingForm, EMPTY_DRAFT } from "@/components/rf/ListingForm";
 import { useGuardedAction } from "@/components/rf/portal-ui";
-import { actions, useStore } from "@/lib/store";
-import { api, getToken } from "@/lib/api";
+import { actions } from "@/lib/store";
+import { api, transformBackendListing } from "@/lib/api";
+import { refreshPublicLocations } from "@/lib/locations";
+import { buildListingFormData } from "@/lib/listingFormData";
 
-export const Route = createFileRoute("/agent/listings/new")({ component: Edit });
+export const Route = createFileRoute("/agent/listings/new")({ component: NewListing });
 
-function Edit() {
+function NewListing() {
   const navigate = useNavigate();
   const guard = useGuardedAction();
-  const { listings } = useStore();
-  const id = "new" === "new" ? undefined : (Route.useParams() as Record<string, string>)["id"];
-  const editing = listings.find((l) => l.id === id);
   return (
     <ListingForm
-      initial={editing ? draftFromListing(editing) : EMPTY_DRAFT}
-      editingId={editing?.id}
-      editingCreatedAt={editing?.createdAt}
-      submitLabel={editing ? "Save changes / Ajiye" : "Publish listing / Wallafa"}
+      initial={EMPTY_DRAFT}
+      submitLabel="Publish listing / Wallafa"
       onSave={async (l) => {
         const me = guard();
         if (!me) return;
-        if (!l.ownerAuthorized) return void toast.error("Tick: The owner has authorized this listing");
-
-        if (getToken()) {
-          try {
-            const locations = await api.public.getLocations().catch(() => []);
-            const matchedWard = locations.find((w) => w.name.toLowerCase() === l.ward.toLowerCase());
-            const matchedArea =
-              matchedWard?.areas.find(
-                (a) => a.name.toLowerCase() === (l.areaName || "").toLowerCase()
-              ) || matchedWard?.areas[0];
-
-            if (matchedWard && matchedArea) {
-              await api.agent.createListing({
-                category: l.category,
-                listing_type: l.deal,
-                price: l.price,
-                price_period:
-                  l.deal === "rent"
-                    ? l.rentPeriod === "month"
-                      ? "per_month"
-                      : "per_annum"
-                    : "outright_sale",
-                ward: matchedWard.id,
-                area: matchedArea.id,
-                title: l.title,
-                description: l.description,
-                status: l.status === "draft" ? "draft" : "available",
-                owner_authorization_confirmed: true,
-                bedrooms: l.beds,
-                bathrooms: l.baths,
-                house_type: l.houseType,
-                size: l.shopSize,
-                plot_description: l.plotText,
-                photo_urls: l.images.filter((img) => !img.startsWith("blob:")),
-              });
-              actions.syncWithBackend().catch(() => {});
-            }
-          } catch (err: any) {
-            console.warn("Backend create listing notice:", err);
-          }
+        if (l.status !== "draft" && !l.ownerAuthorized) {
+          toast.error("Tick: The owner has authorized this listing");
+          return;
         }
 
-        const ok = actions.upsertListing(
-          { ...l, ownerAuthorizedBy: me, ownerAuthorizedAt: new Date().toISOString() },
-          me
-        );
-        if (ok) {
-          toast.success("Saved / An ajiye");
+        try {
+          const locations = await refreshPublicLocations();
+          const matchedWard = locations.find((w) => w.name.toLowerCase() === l.ward.toLowerCase());
+          const matchedArea = matchedWard?.areas.find(
+            (a) => a.name.toLowerCase() === (l.areaName || "").toLowerCase()
+          );
+
+          if (!matchedWard || !matchedArea) {
+            toast.error("Selected ward or area was not found on the server. Ask an admin to check Wards & areas.");
+            return;
+          }
+
+          const formData = buildListingFormData(l, matchedWard.id, matchedArea.id);
+          const created = await api.agent.createListing(formData);
+          actions.upsertListing(transformBackendListing(created), me);
+          toast.success(
+            l.status === "draft" ? "Draft saved / An ajiye daftari" : "Listing published / An wallafa kadara"
+          );
           navigate({ to: "/agent/listings" });
+        } catch (err: any) {
+          toast.error(err?.message || "Could not save listing. Please try again.");
         }
       }}
       onCancel={() => navigate({ to: "/agent/listings" })}

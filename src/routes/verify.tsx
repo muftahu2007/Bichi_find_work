@@ -48,9 +48,9 @@ function VerifyPage() {
               id: res.agent_id,
               code: res.agent_id,
               name: res.name,
-              phone: res.phone,
-              ward: res.home_ward_name,
-              status: res.status,
+              phone: "",
+              ward: res.home_ward || "",
+              status: res.is_suspended ? "suspended" : "active",
               joined: "",
             });
           }

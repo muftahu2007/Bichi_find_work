@@ -10,6 +10,13 @@ export const API_BASE_URL =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
   "http://localhost:8000/api";
 
+export function resolveMediaUrl(url: string | null | undefined): string {
+  if (!url) return "";
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  const origin = API_BASE_URL.replace(/\/api\/?$/, "").replace(/\/$/, "");
+  return url.startsWith("/") ? `${origin}${url}` : `${origin}/${url}`;
+}
+
 const TOKEN_KEY = "rentfind_auth_token";
 const USER_KEY = "rentfind_auth_user";
 
@@ -185,6 +192,10 @@ export interface BackendListingList {
 
 export interface BackendListingDetail extends BackendListingList {
   description: string;
+  owner_authorization_confirmed?: boolean;
+  is_rented_sold?: boolean;
+  message_en?: string;
+  message_ha?: string;
   photos: Array<{ id: number; file: string; order: number; url: string }>;
   house_details?: {
     house_type: string;
@@ -276,11 +287,13 @@ export function transformBackendListing(b: BackendListingDetail | BackendListing
   const isDetail = "photos" in b;
   const detail = isDetail ? (b as BackendListingDetail) : null;
 
-  const images = detail?.photos?.map((p) => p.url || p.file) || (b.thumbnail ? [b.thumbnail] : []);
+  const images =
+    detail?.photos?.map((p) => resolveMediaUrl(p.url || p.file)).filter(Boolean) ||
+    (b.thumbnail ? [resolveMediaUrl(b.thumbnail)] : []);
 
   let availability: Listing["availability"] = "available";
-  if (b.status === "under_offer") availability = "under_offer";
-  else if (b.status === "rented_sold") availability = "taken";
+  if (detail?.is_rented_sold || b.status === "rented_sold") availability = "taken";
+  else if (b.status === "under_offer") availability = "under_offer";
 
   let rentPeriod: "year" | "month" | undefined;
   if (b.listing_type === "rent") {
@@ -291,14 +304,16 @@ export function transformBackendListing(b: BackendListingDetail | BackendListing
     id: String(b.id),
     category: b.category,
     title: b.title,
-    deal: b.listing_type,
-    price: b.price,
-    ward: b.ward_name,
-    areaName: b.area_name,
-    landmark: b.area_name,
-    images: images.length > 0 ? images : ["/placeholder.svg"],
+    deal: b.listing_type || "rent",
+    price: b.price ?? 0,
+    ward: b.ward_name || "",
+    areaName: b.area_name || "",
+    landmark: b.area_name || "",
+    images,
     description: detail?.description || "",
-    agentId: b.agent_id,
+    agentId: b.agent_id || "",
+    ...(b.agent_name ? { agentName: b.agent_name } : {}),
+    ...(typeof b.is_verified === "boolean" ? { isVerified: b.is_verified } : {}),
     status: b.status === "draft" ? "draft" : "published",
     availability,
     rentPeriod,
@@ -308,7 +323,7 @@ export function transformBackendListing(b: BackendListingDetail | BackendListing
     shopSize: detail?.shop_details?.size ?? undefined,
     shopType: detail?.shop_details?.location_type ?? undefined,
     plotText: detail?.land_details?.plot_description ?? undefined,
-    ownerAuthorized: true,
+    ownerAuthorized: detail?.owner_authorization_confirmed ?? b.status !== "draft",
     createdAt: b.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
   };
 }
@@ -358,10 +373,24 @@ export const api = {
       return request<BackendListingDetail>(`public/listings/${id}/`);
     },
 
-    async verifySaved(ids: number[]): Promise<BackendListingList[]> {
-      return request<BackendListingList[]>("public/listings/saved/", {
+    async verifySaved(ids: number[]): Promise<
+      Array<{
+        id: number;
+        is_available: boolean;
+        message_en?: string;
+        message_ha?: string;
+        title?: string;
+        category?: Category;
+        price?: number;
+        price_period?: string;
+        ward_name?: string;
+        area_name?: string;
+        thumbnail?: string | null;
+      }>
+    > {
+      return request("public/listings/saved/", {
         method: "POST",
-        body: JSON.stringify({ ids }),
+        body: JSON.stringify({ listing_ids: ids }),
       });
     },
 
@@ -369,20 +398,25 @@ export const api = {
       listing: number;
       contact_method: "call" | "whatsapp" | "association";
       seeker_fingerprint?: string;
-    }): Promise<{ status: string; id: number }> {
-      return request<{ status: string; id: number }>("public/enquiries/", {
+    }): Promise<{ detail: string; contact_method: string }> {
+      return request<{ detail: string; contact_method: string }>("public/enquiries/", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          listing_id: payload.listing,
+          contact_method: payload.contact_method,
+          ...(payload.seeker_fingerprint ? { fingerprint: payload.seeker_fingerprint } : {}),
+        }),
       });
     },
 
     async lookupAgent(agentId: string): Promise<{
       agent_id: string;
       name: string;
-      phone: string;
-      home_ward_name: string;
-      status: "active" | "suspended";
+      home_ward: string;
       is_verified: boolean;
+      is_suspended: boolean;
+      notice_en: string;
+      notice_ha: string;
     }> {
       return request(`public/agents/${encodeURIComponent(agentId)}/`);
     },
@@ -587,12 +621,17 @@ export const api = {
 
     async updateListing(
       id: number | string,
-      data: Partial<BackendListingDetail> | Record<string, any>
+      data: FormData | Partial<BackendListingDetail> | Record<string, any>
     ): Promise<BackendListingDetail> {
-      return request<BackendListingDetail>(`agent/listings/${id}/`, {
-        method: "PATCH",
-        body: JSON.stringify(data),
-      });
+      const isFormData = typeof FormData !== "undefined" && data instanceof FormData;
+      return request<BackendListingDetail>(
+        `agent/listings/${id}/`,
+        {
+          method: "PATCH",
+          body: isFormData ? data : JSON.stringify(data),
+        },
+        isFormData
+      );
     },
 
     async deleteListing(id: number | string): Promise<{

@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AError, PwInput, Section, useMe } from "@/components/rf/admin-ui";
-import { changePassword, getAdmin, passwordError, setAdmin } from "@/lib/admin";
-import { api, getToken } from "@/lib/api";
+import { passwordError } from "@/lib/admin";
+import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/password")({ component: PasswordPage });
 
@@ -16,35 +16,24 @@ function PasswordPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (getToken()) {
-      if (!cur) return setErr("Current password is required");
-      const pe = passwordError(p1, p2, me.username);
-      if (pe) return setErr(pe);
-      if (p1 === cur) return setErr("New password must be different");
-      try {
-        await api.admin.changePassword({
-          current_password: cur,
-          new_password: p1,
-          confirm_password: p2,
-        });
-        setErr(null);
-        setCur("");
-        setP1("");
-        setP2("");
-        toast.success("Password changed");
-      } catch (apiErr: any) {
-        setErr(apiErr.message || "Current password not correct");
-      }
-      return;
+    if (!cur) return setErr("Current password is required");
+    const pe = passwordError(p1, p2, me.username);
+    if (pe) return setErr(pe);
+    if (p1 === cur) return setErr("New password must be different");
+    try {
+      await api.admin.changePassword({
+        current_password: cur,
+        new_password: p1,
+        confirm_password: p2,
+      });
+      setErr(null);
+      setCur("");
+      setP1("");
+      setP2("");
+      toast.success("Password changed");
+    } catch (apiErr: any) {
+      setErr(apiErr.message || "Current password not correct");
     }
-    const r = changePassword(getAdmin(), me.id, cur, p1, p2, Date.now());
-    setAdmin(r.state);
-    if (r.error) return setErr(r.error);
-    setErr(null);
-    setCur("");
-    setP1("");
-    setP2("");
-    toast.success("Password changed");
   };
 
   return (

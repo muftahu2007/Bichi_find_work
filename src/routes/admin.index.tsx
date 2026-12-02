@@ -7,15 +7,15 @@ import { AError, AField, OnceBox, Section, useMe } from "@/components/rf/admin-u
 import {
   agentFormError,
   choosableWards,
-  logAudit,
-  randomPin,
+  getAdmin,
+  setAdmin,
   useAdmin,
   type AgentInput,
 } from "@/lib/admin";
 import type { Agent } from "@/lib/data";
 import { actions, useStore } from "@/lib/store";
-import { getPortal, hasLongResetLock, issueTempPin, removeAccount, setPortal, usePortal } from "@/lib/portal";
-import { api, getToken, transformBackendAgent } from "@/lib/api";
+import { hasLongResetLock, usePortal } from "@/lib/portal";
+import { api, getToken, transformBackendAgent, transformBackendListing } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/")({ component: AgentsPage });
 
@@ -35,137 +35,110 @@ function AgentsPage() {
         actions.setAgents(list.map(transformBackendAgent));
       }
     }).catch(() => {});
+    api.admin.getListings().then((list) => {
+      if (Array.isArray(list)) {
+        actions.setAllListings(list.map(transformBackendListing));
+      }
+    }).catch(() => {});
+    Promise.all([api.admin.getWards(), api.admin.getAreas()])
+      .then(([wards, areas]) => {
+        const mapped = wards.map((w) => ({
+          id: String(w.id),
+          name: w.name,
+          active: w.is_active,
+          areas: areas
+            .filter((a) => a.ward === w.id)
+            .map((a) => ({ id: String(a.id), name: a.name, active: a.is_active })),
+        }));
+        setAdmin({ ...getAdmin(), wards: mapped, unassigned: [] });
+      })
+      .catch(() => {});
   }, []);
-
-  const target = (a: Agent) => `${a.name} (${a.code})`;
 
   const create = async (f: AgentInput, setErr: (e: string | null) => void) => {
     const err = agentFormError(st.agents, f, undefined, s.admins);
     if (err) return setErr(err);
-    const now = Date.now();
-    const id = "a" + now.toString(36);
     const code = f.code.trim().toUpperCase();
 
-    if (getToken()) {
-      try {
-        const wards = await api.admin.getWards();
-        const matchedWard = wards.find((w) => w.name.toLowerCase() === f.ward.toLowerCase()) || wards[0];
-        if (!matchedWard) {
-          return setErr("No wards found on the server. Add a ward in Wards & areas (or run seed_locations) first.");
-        }
-        const res = await api.admin.createAgent({
-          name: f.name.trim(),
-          phone: f.phone.trim(),
-          agent_id: code,
-          home_ward: matchedWard.id,
-          email: f.email.trim() || undefined,
-        });
-        const list = await api.admin.getAgents().catch(() => null);
-        if (Array.isArray(list)) actions.setAgents(list.map(transformBackendAgent));
-        else actions.addAgent(transformBackendAgent(res));
-        if (res.temporary_pin) {
-          setOnce({ title: `Temporary PIN for ${f.name.trim()}`, values: [res.temporary_pin] });
-        }
-        setShowForm(false);
-        return;
-      } catch (backendErr: any) {
-        return setErr(backendErr.message || "Could not create agent on the server.");
+    try {
+      const wards = await api.admin.getWards();
+      const matchedWard = wards.find((w) => w.name.toLowerCase() === f.ward.toLowerCase()) || wards[0];
+      if (!matchedWard) {
+        return setErr("No wards found on the server. Add a ward in Wards & areas (or run seed_locations) first.");
       }
+      const res = await api.admin.createAgent({
+        name: f.name.trim(),
+        phone: f.phone.trim(),
+        agent_id: code,
+        home_ward: matchedWard.id,
+        email: f.email.trim() || undefined,
+      });
+      const list = await api.admin.getAgents().catch(() => null);
+      if (Array.isArray(list)) actions.setAgents(list.map(transformBackendAgent));
+      else actions.addAgent(transformBackendAgent(res));
+      if (res.temporary_pin) {
+        setOnce({ title: `Temporary PIN for ${f.name.trim()}`, values: [res.temporary_pin] });
+      }
+      setShowForm(false);
+    } catch (backendErr: any) {
+      setErr(backendErr.message || "Could not create agent on the server.");
     }
-
-    actions.addAgent({
-      id,
-      code,
-      name: f.name.trim(),
-      phone: f.phone.trim(),
-      ...(f.email.trim() ? { email: f.email.trim() } : {}),
-      ward: f.ward,
-      status: "active",
-      joined: new Date(now).toISOString().slice(0, 10),
-    });
-    const pin = randomPin();
-    setPortal(issueTempPin(getPortal(), id, pin));
-    logAudit(me.username, "Agent created", `${f.name.trim()} (${code})`);
-    setOnce({ title: `Temporary PIN for ${f.name.trim()}`, values: [pin] });
-    setShowForm(false);
   };
 
   const save = (id: string, before: Agent) => async (f: AgentInput, setErr: (e: string | null) => void) => {
     const err = agentFormError(st.agents, f, id, s.admins);
     if (err) return setErr(err);
-    if (getToken()) {
-      try {
-        const wards = await api.admin.getWards().catch(() => []);
-        const matchedWard = wards.find((w) => w.name.toLowerCase() === f.ward.toLowerCase());
-        await api.admin.updateAgent(id, {
-          name: f.name.trim(),
-          ...(matchedWard ? { home_ward: matchedWard.id } : {}),
-          email: f.email.trim() || null,
-        });
-      } catch (backendErr: any) {
-        return setErr(backendErr.message || "Could not update agent on the server.");
-      }
+    try {
+      const wards = await api.admin.getWards().catch(() => []);
+      const matchedWard = wards.find((w) => w.name.toLowerCase() === f.ward.toLowerCase());
+      await api.admin.updateAgent(id, {
+        name: f.name.trim(),
+        ...(matchedWard ? { home_ward: matchedWard.id } : {}),
+        email: f.email.trim() || null,
+      });
+      actions.updateAgent(id, {
+        name: f.name.trim(),
+        phone: f.phone.trim(),
+        code: f.code.trim().toUpperCase(),
+        ...(f.email.trim() ? { email: f.email.trim() } : {}),
+        ward: f.ward,
+      });
+      toast.success("Agent updated");
+      setEditing(null);
+      void before;
+    } catch (backendErr: any) {
+      setErr(backendErr.message || "Could not update agent on the server.");
     }
-    actions.updateAgent(id, {
-      name: f.name.trim(),
-      phone: f.phone.trim(),
-      code: f.code.trim().toUpperCase(),
-      ...(f.email.trim() ? { email: f.email.trim() } : {}),
-      ward: f.ward,
-    });
-    logAudit(me.username, "Agent details changed", `${f.name.trim()} (${f.code.trim().toUpperCase()})`);
-    toast.success("Agent updated");
-    setEditing(null);
-    void before;
   };
 
   const issue = async (a: Agent) => {
-    if (getToken()) {
-      try {
-        const res = await api.admin.reissueCredential(a.id);
-        setOnce({ title: `Temporary PIN for ${a.name}`, values: [res.temporary_pin] });
-        return;
-      } catch (err: any) {
-        toast.error(err.message || "Could not issue temporary PIN");
-        return;
-      }
+    try {
+      const res = await api.admin.reissueCredential(a.id);
+      setOnce({ title: `Temporary PIN for ${a.name}`, values: [res.temporary_pin] });
+    } catch (err: any) {
+      toast.error(err.message || "Could not issue temporary PIN");
     }
-    const pin = randomPin();
-    // A replacement PIN deletes the saved security question and ends all sessions.
-    setPortal(issueTempPin(getPortal(), a.id, pin));
-    logAudit(me.username, "Temporary PIN issued", target(a));
-    setOnce({ title: `Temporary PIN for ${a.name}`, values: [pin] });
   };
 
   const setStatus = async (a: Agent, status: Agent["status"]) => {
-    if (getToken()) {
-      try {
-        if (status === "suspended") await api.admin.suspendAgent(a.id);
-        else await api.admin.reinstateAgent(a.id);
-      } catch (err: any) {
-        toast.error(err.message || "Could not update agent status");
-        return;
-      }
+    try {
+      if (status === "suspended") await api.admin.suspendAgent(a.id);
+      else await api.admin.reinstateAgent(a.id);
+      actions.setAgentStatus(a.id, status);
+      toast.success(status === "suspended" ? "Agent suspended" : "Agent reinstated");
+    } catch (err: any) {
+      toast.error(err.message || "Could not update agent status");
     }
-    actions.setAgentStatus(a.id, status);
-    logAudit(me.username, status === "suspended" ? "Agent suspended" : "Agent reinstated", target(a));
-    toast.success(status === "suspended" ? "Agent suspended" : "Agent reinstated");
   };
 
   const remove = async (a: Agent) => {
-    if (getToken()) {
-      try {
-        await api.admin.removeAgent(a.id);
-      } catch (err: any) {
-        toast.error(err.message || "Could not remove agent");
-        return;
-      }
+    try {
+      await api.admin.removeAgent(a.id);
+      actions.removeAgent(a.id);
+      toast.success("Agent removed");
+    } catch (err: any) {
+      toast.error(err.message || "Could not remove agent");
     }
-    // Removing an agent also deletes all of that agent's listings.
-    actions.removeAgent(a.id);
-    setPortal(removeAccount(getPortal(), a.id));
-    logAudit(me.username, "Agent removed", target(a));
-    toast.success("Agent removed");
   };
 
   return (
@@ -214,7 +187,7 @@ function AgentsPage() {
                   </p>
                   <p className="text-sm text-muted-foreground">
                     {a.email ? `${a.email} · ` : ""}{a.ward} · joined {a.joined} ·{" "}
-                    {st.listings.filter((l) => l.agentId === a.id).length} listings
+                    {st.listings.filter((l) => l.agentId === a.id || l.agentId === a.code).length} listings
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">

@@ -1,48 +1,58 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Pencil, Plus, RotateCcw, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmAction } from "@/components/rf/Shell";
 import { AError, AField, Section, useMe } from "@/components/rf/admin-ui";
 import {
-  addArea,
-  addWard,
   assignArea,
   getAdmin,
-  renameArea,
-  renameWard,
   setAdmin,
-  setAreaActive,
-  setWardActive,
   useAdmin,
   type Ward,
 } from "@/lib/admin";
+import { clearPublicLocationsCache } from "@/lib/locations";
 import { actions } from "@/lib/store";
 import { api, getToken } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/wards")({ component: WardsPage });
 
+async function syncBackendWards() {
+  const [wards, areas] = await Promise.all([api.admin.getWards(), api.admin.getAreas()]);
+  const mapped: Ward[] = wards.map((w) => ({
+    id: String(w.id),
+    name: w.name,
+    active: w.is_active,
+    areas: areas
+      .filter((a) => a.ward === w.id)
+      .map((a) => ({ id: String(a.id), name: a.name, active: a.is_active })),
+  }));
+  const current = getAdmin();
+  setAdmin({ ...current, wards: mapped, unassigned: [] });
+  clearPublicLocationsCache();
+}
+
 function WardsPage() {
-  const me = useMe()!;
   const s = useAdmin();
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!getToken()) return;
+    syncBackendWards().catch(() => {});
+  }, []);
+
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (getToken()) {
-      try {
-        await api.admin.createWard(name.trim());
-      } catch (err: any) {
-        if (err.message) return setErr(err.message);
-      }
+    try {
+      await api.admin.createWard(name.trim());
+      await syncBackendWards();
+      setErr(null);
+      setName("");
+      toast.success("Ward added");
+    } catch (apiErr: any) {
+      setErr(apiErr?.message || "Could not add ward");
     }
-    const r = addWard(getAdmin(), me, name, Date.now());
-    setAdmin(r.state);
-    if (r.error) return setErr(r.error);
-    setErr(null);
-    setName("");
-    toast.success("Ward added");
   };
 
   return (
@@ -65,53 +75,68 @@ function WardsPage() {
 }
 
 function WardCard({ w }: { w: Ward }) {
-  const me = useMe()!;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(w.name);
   const [areaName, setAreaName] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
-  const rename = (e: React.FormEvent) => {
+  const rename = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = renameWard(getAdmin(), me, w.id, name, Date.now());
-    setAdmin(r.state);
-    if (r.error) return setErr(r.error);
-    // Keep agents' wards and listings in step with the new name.
-    actions.renamePlace("ward", r.oldName ?? w.name, name.trim());
-    setErr(null);
-    setEditing(false);
-    toast.success("Ward renamed");
+    try {
+      await api.admin.updateWard(Number(w.id), { name: name.trim() });
+      await syncBackendWards();
+      actions.renamePlace("ward", w.name, name.trim());
+      setErr(null);
+      setEditing(false);
+      toast.success("Ward renamed");
+    } catch (apiErr: any) {
+      setErr(apiErr?.message || "Could not rename ward");
+    }
   };
 
-  const toggle = (active: boolean) => {
-    const r = setWardActive(getAdmin(), me, w.id, active, Date.now());
-    setAdmin(r.state);
-    toast.success(active ? "Ward reactivated" : "Ward deactivated");
+  const toggle = async (active: boolean) => {
+    try {
+      await api.admin.updateWard(Number(w.id), { is_active: active });
+      await syncBackendWards();
+      toast.success(active ? "Ward reactivated" : "Ward deactivated");
+    } catch (apiErr: any) {
+      toast.error(apiErr?.message || "Could not update ward");
+    }
   };
 
-  const submitNewArea = (e: React.FormEvent) => {
+  const submitNewArea = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = addArea(getAdmin(), me, w.id, areaName, Date.now());
-    setAdmin(r.state);
-    if (r.error) return setErr(r.error);
-    setErr(null);
-    setAreaName("");
-    toast.success("Area added");
+    try {
+      await api.admin.createArea({ ward: Number(w.id), name: areaName.trim() });
+      await syncBackendWards();
+      setErr(null);
+      setAreaName("");
+      toast.success("Area added");
+    } catch (apiErr: any) {
+      setErr(apiErr?.message || "Could not add area");
+    }
   };
 
-  const renameAreaOf = (areaId: string, current: string, newName: string) => {
-    const r = renameArea(getAdmin(), me, w.id, areaId, newName, Date.now());
-    setAdmin(r.state);
-    if (r.error) return setErr(r.error);
-    actions.renamePlace("area", r.oldName ?? current, newName.trim(), w.name);
-    setErr(null);
-    toast.success("Area renamed");
+  const renameAreaOf = async (areaId: string, current: string, newName: string) => {
+    try {
+      await api.admin.updateArea(Number(areaId), { name: newName.trim() });
+      await syncBackendWards();
+      actions.renamePlace("area", current, newName.trim(), w.name);
+      setErr(null);
+      toast.success("Area renamed");
+    } catch (apiErr: any) {
+      setErr(apiErr?.message || "Could not rename area");
+    }
   };
 
-  const toggleArea = (areaId: string, active: boolean) => {
-    const r = setAreaActive(getAdmin(), me, w.id, areaId, active, Date.now());
-    setAdmin(r.state);
-    toast.success(active ? "Area reactivated" : "Area deactivated");
+  const toggleArea = async (areaId: string, active: boolean) => {
+    try {
+      await api.admin.updateArea(Number(areaId), { is_active: active });
+      await syncBackendWards();
+      toast.success(active ? "Area reactivated" : "Area deactivated");
+    } catch (apiErr: any) {
+      toast.error(apiErr?.message || "Could not update area");
+    }
   };
 
   return (

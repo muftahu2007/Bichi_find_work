@@ -218,10 +218,9 @@ export function sessionValid(s: PortalState, agents: Agent[]) {
 }
 
 /**
- * Returns the active agent session from the real Django auth token if present,
- * falling back to the local demo portal session.
+ * Returns the active agent session from the live Django auth token and user.
  */
-export function getActiveAgentSession(s: PortalState, agents: Agent[]): { agent: Agent; acc: Account } | null {
+export function getActiveAgentSession(_s: PortalState, _agents: Agent[]): { agent: Agent; acc: Account } | null {
   const token = getToken();
   const user = getAuthUser();
   if (token && user && user.role === "agent") {
@@ -244,7 +243,7 @@ export function getActiveAgentSession(s: PortalState, agents: Agent[]): { agent:
       },
     };
   }
-  return sessionValid(s, agents);
+  return null;
 }
 
 // ---------- browser store ----------

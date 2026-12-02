@@ -1,11 +1,9 @@
-import { logAudit } from "@/lib/admin";
-import { findAgent } from "@/lib/portal";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { LogIn } from "lucide-react";
 import { useState } from "react";
-import { B, Countdown, DemoNote, ErrorBox, SecretInput } from "@/components/rf/portal-ui";
-import { getPortal, login, setPortal, type Bi } from "@/lib/portal";
-import { getState, actions } from "@/lib/store";
+import { B, Countdown, ErrorBox, SecretInput } from "@/components/rf/portal-ui";
+import type { Bi } from "@/lib/portal";
+import { actions } from "@/lib/store";
 import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/")({ component: Login });
@@ -36,27 +34,11 @@ function Login() {
         setError({ en: "Too many wrong PINs. Try again in 15 minutes", ha: "PIN ba daidai ba sau da yawa. Sake gwadawa bayan minti 15" });
         return;
       }
-      if (apiErr.status && apiErr.status > 0) {
-        setError({ en: apiErr.message || "Phone or PIN not correct", ha: "Lamba ko PIN ba daidai ba ne" });
-        setPin("");
-        return;
-      }
-
-      // If network fails (backend offline), fall back to simulated local rules
-      const wasLocked = lockedUntil > Date.now();
-      const { state, result } = login(getPortal(), getState().agents, id, pin, Date.now());
-      setPortal(state);
-      if (result.ok) {
-        navigate({ to: result.mustChangePin ? "/agent/setup" : "/agent/listings" });
-        return;
-      }
-      setPin("");
-      setError(result.error);
-      setLockedUntil(result.lockedUntil ?? 0);
-      const a = findAgent(getState().agents, id);
-      const target = a ? `${a.name} (${a.code})` : "Unknown phone/email";
-      if (result.lockedUntil && result.lockedUntil > Date.now() && !wasLocked) logAudit("agent", "Agent sign-in locked for 15 minutes", target);
-      else if (!result.lockedUntil) logAudit("agent", result.error.en === "Account not active, contact administrator." ? "Suspended agent tried to sign in" : "Failed agent sign-in", target);
+      setError({
+        en: apiErr.message || "Phone or PIN not correct",
+        ha: apiErr.status === 0 ? "Ba a iya haɗawa da uwar garke ba." : "Lamba ko PIN ba daidai ba ne",
+      });
+      if (apiErr.status && apiErr.status > 0) setPin("");
     }
   };
 
@@ -79,7 +61,6 @@ function Login() {
         )}
         <button className="btn-primary w-full" disabled={lockedUntil > Date.now()}><LogIn className="h-4 w-4" /> Sign in / Shiga</button>
         <Link to="/agent/forgot" className="block text-center text-sm font-semibold text-primary">Forgot PIN? / Ka manta PIN?</Link>
-        <DemoNote>PIN checks and the 5-try / 15-minute lock run in this browser only. Seed logins: 08000000001 (PIN 135790), 08000000002 or bala@example.com (PIN 482915).</DemoNote>
       </form>
     </div>
   );

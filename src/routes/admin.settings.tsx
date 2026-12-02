@@ -3,15 +3,9 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AError, AField, OnceBox, PwInput, Section, SuperOnly, useMe } from "@/components/rf/admin-ui";
 import {
-  changeEmail,
   getAdmin,
-  handover,
-  randomCodes,
-  regenerateCodes,
   setAdmin,
-  setAssociation,
   useAdmin,
-  type AdminState,
 } from "@/lib/admin";
 import { api, getAuthUser, getToken, setAuthUser, setToken } from "@/lib/api";
 
@@ -68,27 +62,20 @@ function SettingsPage() {
 
   const saveAssoc = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (getToken()) {
-      const number = (call || wa).trim();
-      if (!number) return setAssocErr("Contact number is required.");
-      try {
-        await api.admin.setAssociationNumber(number);
-        const current = getAdmin();
-        setAdmin({
-          ...current,
-          association: { call: call.trim() || number, whatsapp: wa.trim() || number },
-        });
-        setAssocErr(null);
-        toast.success("Association number saved");
-      } catch (err: any) {
-        setAssocErr(err.message || "Could not save association number");
-      }
-      return;
+    const number = (call || wa).trim();
+    if (!number) return setAssocErr("Contact number is required.");
+    try {
+      await api.admin.setAssociationNumber(number);
+      const current = getAdmin();
+      setAdmin({
+        ...current,
+        association: { call: call.trim() || number, whatsapp: wa.trim() || number },
+      });
+      setAssocErr(null);
+      toast.success("Association number saved");
+    } catch (err: any) {
+      setAssocErr(err.message || "Could not save association number");
     }
-    const r = setAssociation(getAdmin(), me, call, wa, Date.now());
-    setAdmin(r.state);
-    setAssocErr(r.error);
-    if (!r.error) toast.success("Association number saved");
   };
 
   // ----- change own email -----
@@ -97,36 +84,24 @@ function SettingsPage() {
   const [emailErr, setEmailErr] = useState<string | null>(null);
   const saveEmail = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (getToken()) {
-      try {
-        const res = await api.admin.changeOwnEmail({
-          current_password: curPw,
-          new_email: email.trim(),
-        });
-        const current = getAdmin();
-        setAdmin({
-          ...current,
-          admins: current.admins.map((a) => (a.id === me.id ? { ...a, email: res.email } : a)),
-        });
-        const authUser = getAuthUser();
-        if (authUser) setAuthUser({ ...authUser, email: res.email });
-        setEmailErr(null);
-        setCurPw("");
-        toast.success("Email changed");
-      } catch (err: any) {
-        setEmailErr(err.message || "Could not change email");
-      }
-      return;
+    try {
+      const res = await api.admin.changeOwnEmail({
+        current_password: curPw,
+        new_email: email.trim(),
+      });
+      const current = getAdmin();
+      setAdmin({
+        ...current,
+        admins: current.admins.map((a) => (a.id === me.id ? { ...a, email: res.email } : a)),
+      });
+      const authUser = getAuthUser();
+      if (authUser) setAuthUser({ ...authUser, email: res.email });
+      setEmailErr(null);
+      setCurPw("");
+      toast.success("Email changed");
+    } catch (err: any) {
+      setEmailErr(err.message || "Could not change email");
     }
-    const r = changeEmail(getAdmin(), me, curPw, email, Date.now());
-    setAdmin(r.state);
-    if (r.error) {
-      setEmailErr(r.error);
-      return;
-    }
-    setEmailErr(null);
-    setCurPw("");
-    toast.success("Email changed");
   };
 
   // ----- recovery codes -----
@@ -134,25 +109,15 @@ function SettingsPage() {
   const [regenErr, setRegenErr] = useState<string | null>(null);
   const regen = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (getToken()) {
-      try {
-        const res = await api.admin.regenerateRecoveryCodes(regenPw);
-        setRegenErr(null);
-        setRegenPw("");
-        setUnusedCodesCount(res.recovery_codes.length);
-        setOnce({ title: "Your new recovery codes", values: res.recovery_codes });
-      } catch (err: any) {
-        setRegenErr(err.message || "Current password incorrect");
-      }
-      return;
+    try {
+      const res = await api.admin.regenerateRecoveryCodes(regenPw);
+      setRegenErr(null);
+      setRegenPw("");
+      setUnusedCodesCount(res.recovery_codes.length);
+      setOnce({ title: "Your new recovery codes", values: res.recovery_codes });
+    } catch (err: any) {
+      setRegenErr(err.message || "Current password incorrect");
     }
-    const codes = randomCodes();
-    const r = regenerateCodes(getAdmin(), me, regenPw, codes, Date.now());
-    setAdmin(r.state);
-    if (r.error) return setRegenErr(r.error);
-    setRegenErr(null);
-    setRegenPw("");
-    setOnce({ title: "Your new recovery codes", values: codes });
   };
 
   // ----- handover -----
@@ -160,34 +125,23 @@ function SettingsPage() {
   const [hp, setHp] = useState("");
   const [target, setTarget] = useState("");
   const [handErr, setHandErr] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ state: AdminState; codes: string[] } | null>(null);
   const [pendingLiveLogout, setPendingLiveLogout] = useState(false);
 
   const doHandover = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (getToken()) {
-      if (!target) return setHandErr("Choose an active administrator");
-      try {
-        const res = await api.admin.handover({
-          username: hu.trim(),
-          password: hp,
-          target_admin_id: Number(target),
-        });
-        setHandErr(null);
-        setPendingLiveLogout(true);
-        setOnce({ title: "Recovery codes for the new Super Admin", values: res.recovery_codes });
-      } catch (err: any) {
-        setHandErr(err.message || "Could not complete handover");
-      }
-      return;
+    if (!target) return setHandErr("Choose an active administrator");
+    try {
+      const res = await api.admin.handover({
+        username: hu.trim(),
+        password: hp,
+        target_admin_id: Number(target),
+      });
+      setHandErr(null);
+      setPendingLiveLogout(true);
+      setOnce({ title: "Recovery codes for the new Super Admin", values: res.recovery_codes });
+    } catch (err: any) {
+      setHandErr(err.message || "Could not complete handover");
     }
-    const codes = randomCodes();
-    const r = handover(getAdmin(), me, hu, hp, target, codes, Date.now());
-    if (r.error) return setHandErr(r.error);
-    // Show the new codes first; the handover is applied (and this session ends) once they are written down.
-    setHandErr(null);
-    setPending({ state: r.state, codes });
-    setOnce({ title: "Recovery codes for the new Super Admin", values: codes });
   };
 
   const displayedUnusedCodes = unusedCodesCount !== null ? unusedCodesCount : s.recovery.length;
@@ -268,10 +222,6 @@ function SettingsPage() {
               setPendingLiveLogout(false);
               setToken(null);
               setAdmin({ ...getAdmin(), session: null });
-              toast.success("Super Admin role handed over");
-            } else if (pending) {
-              setAdmin(pending.state);
-              setPending(null);
               toast.success("Super Admin role handed over");
             }
           }}

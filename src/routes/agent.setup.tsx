@@ -1,12 +1,9 @@
-import { logAudit } from "@/lib/admin";
-import { getState } from "@/lib/store";
-const who = (id: string) => { const a = getState().agents.find((x) => x.id === id); return a ? `${a.name} (${a.code})` : id; };
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { B, DemoNote, ErrorBox, QuestionSelect, SecretInput, useGuardedAction } from "@/components/rf/portal-ui";
-import { answerError, completeSetup, demoTempCheck, getPortal, newPinError, setPortal, type Bi } from "@/lib/portal";
-import { api, getAuthUser, getToken, setAuthUser } from "@/lib/api";
+import { B, ErrorBox, QuestionSelect, SecretInput, useGuardedAction } from "@/components/rf/portal-ui";
+import { answerError, newPinError, type Bi } from "@/lib/portal";
+import { api, getAuthUser, setAuthUser } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/setup")({ component: Setup });
 
@@ -25,7 +22,7 @@ function Setup() {
     e.preventDefault();
     const id = guard();
     if (!id) return;
-    const err = newPinError(pin, pin2) ?? (getToken() ? null : demoTempCheck(getPortal(), id, pin));
+    const err = newPinError(pin, pin2);
     setError(err);
     if (!err) setStep(2);
   };
@@ -38,31 +35,20 @@ function Setup() {
     if (pre) return setError(pre);
 
     try {
-      if (getToken()) {
-        await api.auth.firstLoginSetup({
-          new_pin: pin,
-          confirm_pin: pin2,
-          security_question_id: q ?? undefined,
-          security_answer: a1,
-          confirm_security_answer: a2,
-        });
-        const user = getAuthUser();
-        if (user) setAuthUser({ ...user, mustChangePin: false });
-        toast.success("Setup complete / An gama saiti");
-        navigate({ to: "/agent/listings" });
-        return;
-      }
+      await api.auth.firstLoginSetup({
+        new_pin: pin,
+        confirm_pin: pin2,
+        security_question_id: q ?? undefined,
+        security_answer: a1,
+        confirm_security_answer: a2,
+      });
+      const user = getAuthUser();
+      if (user) setAuthUser({ ...user, mustChangePin: false });
+      toast.success("Setup complete / An gama saiti");
+      navigate({ to: "/agent/listings" });
     } catch (apiErr: any) {
       setError({ en: apiErr.message || "Setup failed", ha: apiErr.message || "Saiti bai yi nasara ba" });
-      return;
     }
-
-    const { state, error: err } = completeSetup(getPortal(), id, pin, pin2, q, a1, a2);
-    if (err) return setError(err);
-    setPortal(state);
-    logAudit(who(id), "Agent set new PIN and security question (first sign-in)", who(id));
-    toast.success("Setup complete / An gama saiti");
-    navigate({ to: "/agent/listings" });
   };
 
   return (
@@ -88,7 +74,6 @@ function Setup() {
           </div>
         </form>
       )}
-      <DemoNote>Nothing is saved until you press Finish. If you leave now, setup is required again next time.</DemoNote>
     </div>
   );
 }

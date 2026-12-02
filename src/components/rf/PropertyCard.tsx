@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Bath, BadgeCheck, BedDouble, Heart, MapPin, Ruler } from "lucide-react";
+import { Bath, BadgeCheck, BedDouble, Heart, Home, MapPin, Ruler } from "lucide-react";
 import { CATEGORY_LABEL, DEAL_LABEL, formatListingPrice, plural, shortNaira, sizeText, type Listing } from "@/lib/data";
 import { useAdmin } from "@/lib/admin";
 import { publicContact } from "@/lib/agentContact";
@@ -25,8 +25,12 @@ export function ListingMeta({ l }: { l: Listing }) {
     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
       {l.category === "house" && (
         <>
-          <span className="flex items-center gap-1"><BedDouble className="h-4 w-4" />{l.beds} {t(plural(l.beds, "Bed", "Beds"))}</span>
-          <span className="flex items-center gap-1"><Bath className="h-4 w-4" />{l.baths} {t(plural(l.baths, "Bath", "Baths"))}</span>
+          {l.beds != null && (
+            <span className="flex items-center gap-1"><BedDouble className="h-4 w-4" />{l.beds} {t(plural(l.beds, "Bed", "Beds"))}</span>
+          )}
+          {l.baths != null && (
+            <span className="flex items-center gap-1"><Bath className="h-4 w-4" />{l.baths} {t(plural(l.baths, "Bath", "Baths"))}</span>
+          )}
         </>
       )}
       {l.category === "shop" && l.shopType && <span>{t(l.shopType)}</span>}
@@ -70,12 +74,30 @@ export function SaveButton({ id, className }: { id: string; className?: string }
 export function PropertyCard({ l }: { l: Listing }) {
   const { agents } = useStore();
   const t = useT();
-  const agent = agents.find((a) => a.id === l.agentId);
+  const agent =
+    agents.find((a) => a.id === l.agentId) ||
+    (l.agentName
+      ? {
+          id: l.agentId,
+          code: l.agentId,
+          name: l.agentName,
+          phone: "",
+          ward: l.ward,
+          status: (l.isVerified === false ? "suspended" : "active") as "active" | "suspended",
+          joined: "",
+        }
+      : undefined);
   const contact = publicContact(agent, useAdmin().association);
   return (
     <article className="card-base flex flex-col overflow-hidden sm:flex-row">
       <div className="relative aspect-[4/3] sm:w-56 sm:shrink-0">
-        <img src={l.images[0]} alt={l.title} loading="lazy" width={1024} height={768} className="h-full w-full object-cover" />
+        {l.images[0] ? (
+          <img src={l.images[0]} alt={l.title} loading="lazy" width={1024} height={768} className="h-full w-full object-cover" />
+        ) : (
+          <div className="grid h-full w-full place-items-center bg-muted text-muted-foreground">
+            <Home className="h-8 w-8" />
+          </div>
+        )}
         {contact.verified && (
           <span className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground">
             <BadgeCheck className="h-3.5 w-3.5" /> {t("Verified Agent")}

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmAction } from "@/components/rf/Shell";
 import { AError, AField, OnceBox, Section, SuperOnly, useMe } from "@/components/rf/admin-ui";
-import { createAdmin, getAdmin, randomPassword, setAdmin, setAdminActive, useAdmin, type Admin } from "@/lib/admin";
+import { getAdmin, setAdmin, useAdmin, type Admin } from "@/lib/admin";
 import { api, getToken, type BackendAdminUser } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/administrators")({
@@ -54,24 +54,14 @@ function AdminsPage() {
   }, [me.role]);
 
   const toggle = async (id: string, active: boolean) => {
-    if (getToken()) {
-      try {
-        if (active) await api.admin.reactivateAdministrator(id);
-        else await api.admin.deactivateAdministrator(id);
-        await syncBackendAdmins().catch(() => {});
-        toast.success(active ? "Administrator reactivated" : "Administrator deactivated");
-      } catch (err: any) {
-        toast.error(err.message || "Could not update administrator");
-      }
-      return;
+    try {
+      if (active) await api.admin.reactivateAdministrator(id);
+      else await api.admin.deactivateAdministrator(id);
+      await syncBackendAdmins().catch(() => {});
+      toast.success(active ? "Administrator reactivated" : "Administrator deactivated");
+    } catch (err: any) {
+      toast.error(err.message || "Could not update administrator");
     }
-    const r = setAdminActive(getAdmin(), me, id, active, Date.now());
-    setAdmin(r.state);
-    if (r.error) {
-      toast.error(r.error);
-      return;
-    }
-    toast.success(active ? "Administrator reactivated" : "Administrator deactivated");
   };
 
   return (
@@ -135,7 +125,6 @@ function AdminsPage() {
 }
 
 function NewAdminForm({ onDone, onOnce }: { onDone: () => void; onOnce: (o: { title: string; values: string[] }) => void }) {
-  const me = useMe()!;
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -144,35 +133,26 @@ function NewAdminForm({ onDone, onOnce }: { onDone: () => void; onOnce: (o: { ti
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (getToken()) {
-      try {
-        const res = await api.admin.createAdministrator({
-          name: name.trim(),
-          username: username.trim().toLowerCase(),
-          email: email.trim().toLowerCase(),
-          phone: phone.trim() || undefined,
+    try {
+      const res = await api.admin.createAdministrator({
+        name: name.trim(),
+        username: username.trim().toLowerCase(),
+        email: email.trim().toLowerCase(),
+        phone: phone.trim() || undefined,
+      });
+      await syncBackendAdmins().catch(() => {});
+      if (res.temporary_password) {
+        onOnce({
+          title: `Temporary password for ${username.trim().toLowerCase()}`,
+          values: [res.temporary_password],
         });
-        await syncBackendAdmins().catch(() => {});
-        if (res.temporary_password) {
-          onOnce({
-            title: `Temporary password for ${username.trim().toLowerCase()}`,
-            values: [res.temporary_password],
-          });
-        } else {
-          toast.success("Administrator created");
-        }
-        onDone();
-      } catch (apiErr: any) {
-        setErr(apiErr.message || "Could not create administrator");
+      } else {
+        toast.success("Administrator created");
       }
-      return;
+      onDone();
+    } catch (apiErr: any) {
+      setErr(apiErr.message || "Could not create administrator");
     }
-    const tempPw = randomPassword();
-    const r = createAdmin(getAdmin(), me, { name, username, email, phone }, tempPw, Date.now());
-    setAdmin(r.state);
-    if (r.error) return setErr(r.error);
-    onOnce({ title: `Temporary password for ${username.trim().toLowerCase()}`, values: [tempPw] });
-    onDone();
   };
 
   return (

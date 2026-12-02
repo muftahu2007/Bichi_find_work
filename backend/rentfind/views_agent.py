@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from django.utils import timezone
 from django.db import transaction
@@ -182,35 +183,150 @@ class AgentListingDetailUpdateDeleteView(BaseRentFindAPIView):
 
         data = request.data
 
-        if 'status' in data:
-            new_status = data['status']
-            if new_status in ['available', 'under_offer', 'rented_sold', 'draft']:
-                listing.status = new_status
+        new_category = data.get('category', listing.category)
+        if new_category not in ['shop', 'house', 'land']:
+            return Response({'detail': 'Category must be shop, house, or land.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        new_type = data.get('listing_type', listing.listing_type)
+        if new_type not in ['rent', 'sale']:
+            return Response({'detail': 'Listing type must be rent or sale.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        new_period = data.get('price_period', listing.price_period)
+        if new_type == 'rent' and new_period not in ['per_annum', 'per_month']:
+            return Response({'detail': 'Rent listings allow only per_annum or per_month price period.'}, status=status.HTTP_400_BAD_REQUEST)
+        if new_type == 'sale' and new_period != 'outright_sale':
+            return Response({'detail': 'Sale listings allow only outright_sale price period.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if 'price' in data:
             try:
                 price = int(data['price'])
-                if price > 0:
-                    listing.price = price
-            except ValueError:
-                pass
+                if price <= 0:
+                    raise ValueError()
+                listing.price = price
+            except (TypeError, ValueError):
+                return Response({'detail': 'Price must be a whole number greater than 0.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if 'price_period' in data:
-            pp = data['price_period']
-            if listing.listing_type == 'rent' and pp in ['per_annum', 'per_month']:
-                listing.price_period = pp
-            elif listing.listing_type == 'sale' and pp == 'outright_sale':
-                listing.price_period = pp
+        ward_id = data.get('ward')
+        area_id = data.get('area')
+        if ward_id is not None or area_id is not None:
+            ward = Ward.objects.filter(id=ward_id or listing.ward_id, is_active=True).first()
+            area = Area.objects.filter(id=area_id or listing.area_id, is_active=True).first()
+            if not ward or not area:
+                return Response({'detail': 'Valid ward and area are required.'}, status=status.HTTP_400_BAD_REQUEST)
+            if area.ward_id != ward.id:
+                return Response({'detail': 'Selected area does not belong to the chosen ward.'}, status=status.HTTP_400_BAD_REQUEST)
+            listing.ward = ward
+            listing.area = area
+
+        was_draft = listing.status == 'draft'
+        was_owner_auth = listing.owner_authorization_confirmed
+
+        if 'owner_authorization_confirmed' in data:
+            listing.owner_authorization_confirmed = str(data.get('owner_authorization_confirmed', '')).lower() in ['true', '1']
+
+        new_status = data.get('status', listing.status)
+        if new_status not in ['available', 'under_offer', 'rented_sold', 'draft']:
+            return Response({'detail': 'Invalid listing status.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if 'title' in data:
             listing.title = data['title']
         if 'description' in data:
             listing.description = data['description']
 
-        listing.save()
-        # M4 FIX: Invalidate public listing caches so updated data is served immediately
+        listing.category = new_category
+        listing.listing_type = new_type
+        listing.price_period = new_period
+        listing.status = new_status
+
+        uploaded_photos = request.FILES.getlist('photos')
+        keep_photo_urls_raw = data.get('keep_photo_urls')
+        keep_urls = None
+        if keep_photo_urls_raw is not None:
+            if isinstance(keep_photo_urls_raw, str):
+                try:
+                    keep_urls = json.loads(keep_photo_urls_raw)
+                except Exception:
+                    keep_urls = [keep_photo_urls_raw] if keep_photo_urls_raw.strip() else []
+            elif isinstance(keep_photo_urls_raw, list):
+                keep_urls = list(keep_photo_urls_raw)
+
+        existing_photos = list(listing.photos.all())
+        if keep_urls is not None:
+            kept_photos = [
+                p for p in existing_photos
+                if p.file and any(u == p.file.url or u.endswith(p.file.url) for u in keep_urls)
+            ]
+        else:
+            kept_photos = existing_photos
+
+        is_publishing = listing.status in ['available', 'under_offer'] and (
+            was_draft or keep_urls is not None or bool(uploaded_photos) or 'owner_authorization_confirmed' in data
+        )
+        if is_publishing and not listing.owner_authorization_confirmed:
+            return Response({'detail': 'Owner authorization confirmation is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not was_owner_auth and listing.owner_authorization_confirmed:
+            listing.owner_authorization_agent = request.user
+            listing.owner_authorization_recorded_at = timezone.now()
+
+        total_photos = len(kept_photos) + len(uploaded_photos)
+        if is_publishing and total_photos < 1:
+            return Response({'detail': 'Add at least 1 photo.'}, status=status.HTTP_400_BAD_REQUEST)
+        if total_photos > 10:
+            return Response({'detail': 'You can add up to 10 photos.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            listing.save()
+
+            if new_category == 'house':
+                ShopDetails.objects.filter(listing=listing).delete()
+                LandDetails.objects.filter(listing=listing).delete()
+                hd, _ = HouseDetails.objects.get_or_create(listing=listing)
+                if 'house_type' in data:
+                    hd.house_type = data.get('house_type') or 'Not specified'
+                if 'bedrooms' in data:
+                    hd.bedrooms = int(data['bedrooms']) if data['bedrooms'] else None
+                if 'bathrooms' in data:
+                    hd.bathrooms = int(data['bathrooms']) if data['bathrooms'] else None
+                if 'furnished' in data:
+                    hd.furnished = str(data.get('furnished', '')).lower() in ['true', '1']
+                hd.save()
+            elif new_category == 'shop':
+                HouseDetails.objects.filter(listing=listing).delete()
+                LandDetails.objects.filter(listing=listing).delete()
+                sd, _ = ShopDetails.objects.get_or_create(listing=listing)
+                if 'size' in data:
+                    sd.size = data.get('size') or 'Not specified'
+                if 'frontage' in data:
+                    sd.frontage = data.get('frontage', '')
+                if 'location_type' in data:
+                    sd.location_type = data.get('location_type', '')
+                sd.save()
+            elif new_category == 'land':
+                HouseDetails.objects.filter(listing=listing).delete()
+                ShopDetails.objects.filter(listing=listing).delete()
+                ld, _ = LandDetails.objects.get_or_create(listing=listing, defaults={'plot_description': data.get('plot_description', 'One plot')})
+                if 'plot_description' in data:
+                    ld.plot_description = data.get('plot_description') or 'One plot'
+                if 'access_description' in data:
+                    ld.access_description = data.get('access_description', '')
+                ld.save()
+
+            if keep_urls is not None:
+                kept_ids = {p.id for p in kept_photos}
+                listing.photos.exclude(id__in=kept_ids).delete()
+                for idx, p in enumerate(kept_photos):
+                    if p.order != idx:
+                        p.order = idx
+                        p.save(update_fields=['order'])
+
+            base_order = len(kept_photos)
+            for idx, photo_file in enumerate(uploaded_photos):
+                Photo.objects.create(listing=listing, file=photo_file, order=base_order + idx)
+
         cache.delete(f'rentfind:public_listing_detail_{pk}')
-        cache.delete_pattern('rentfind:public_listings_*')
+        if hasattr(cache, 'delete_pattern'):
+            cache.delete_pattern('rentfind:public_listings_*')
         serializer = PublicListingDetailSerializer(listing)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -230,7 +346,8 @@ class AgentListingDetailUpdateDeleteView(BaseRentFindAPIView):
         listing.save()
         # M4 FIX: Invalidate public caches so removed listing disappears immediately
         cache.delete(f'rentfind:public_listing_detail_{pk}')
-        cache.delete_pattern('rentfind:public_listings_*')
+        if hasattr(cache, 'delete_pattern'):
+            cache.delete_pattern('rentfind:public_listings_*')
 
         return Response({
             'detail': 'Listing removed. You can Undo this action for 10 seconds.',

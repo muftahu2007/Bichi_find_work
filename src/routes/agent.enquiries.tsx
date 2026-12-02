@@ -1,10 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MessageSquare, Phone, Users } from "lucide-react";
+import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/rf/Shell";
 import { B } from "@/components/rf/portal-ui";
+import { api, getToken, transformBackendListing } from "@/lib/api";
+import type { ContactChannel } from "@/lib/data";
 import { countPerListing, enquiriesForAgent } from "@/lib/enquiries";
 import { getActiveAgentSession, usePortal } from "@/lib/portal";
-import { useStore } from "@/lib/store";
+import { actions, useStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/agent/enquiries")({ component: MyEnquiries });
@@ -20,6 +23,39 @@ function MyEnquiries() {
   const { listings, agents, enquiries } = useStore();
   const me = getActiveAgentSession(portal, agents)?.agent.id;
   const t = useT();
+  const [titles, setTitles] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!getToken() || !me) return;
+    let active = true;
+    Promise.all([api.agent.getListings(), api.agent.getEnquiries()])
+      .then(([agentListings, enqRes]) => {
+        if (!active) return;
+        if (Array.isArray(agentListings)) {
+          actions.setAgentListings(me, agentListings.map(transformBackendListing));
+        }
+        if (enqRes && Array.isArray(enqRes.enquiries)) {
+          const titleMap: Record<string, string> = {};
+          const mapped = enqRes.enquiries.map((e) => {
+            titleMap[String(e.listing)] = e.listing_title;
+            return {
+              id: String(e.id),
+              listingId: String(e.listing),
+              agentId: me,
+              channel: (e.contact_method as ContactChannel) || "call",
+              at: e.created_at,
+            };
+          });
+          setTitles(titleMap);
+          actions.setEnquiries(mapped);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [me]);
+
   // SRS FR-22: only enquiries for this agent's own listings, newest first.
   const rows = me ? enquiriesForAgent(enquiries, listings, me) : [];
   const counts = countPerListing(rows);
@@ -45,12 +81,12 @@ function MyEnquiries() {
           </div>
           <div className="card-base divide-y">
             {rows.map((e) => {
-              const l = listings.find((x) => x.id === e.listingId)!;
+              const l = listings.find((x) => x.id === e.listingId);
               const Icon = CH[e.channel].icon;
               const label = e.channel === "association" ? t("via association") : e.channel === "call" ? "Call / Kira" : "WhatsApp";
               return (
                 <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 p-4">
-                  <p className="font-semibold">{l.title}</p>
+                  <p className="font-semibold">{l?.title ?? titles[e.listingId] ?? t("Listing")}</p>
                   <span className="text-sm text-muted-foreground">{e.at.slice(0, 10)}</span>
                   <span className="flex items-center gap-1 text-sm font-semibold text-primary"><Icon className="h-4 w-4" /> {label}</span>
                 </div>

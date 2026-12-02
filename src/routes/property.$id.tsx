@@ -11,7 +11,7 @@ import { listingView } from "@/lib/listingRules";
 import { publicContact } from "@/lib/agentContact";
 import { AssociationContact } from "@/components/rf/AssociationContact";
 import { useT } from "@/lib/i18n";
-import { api, transformBackendListing } from "@/lib/api";
+import { api, getToken, transformBackendListing } from "@/lib/api";
 
 export const Route = createFileRoute("/property/$id")({
   head: () => ({
@@ -36,34 +36,58 @@ function PropertyPage() {
   const local = listings.find((x) => x.id === id);
   const [remote, setRemote] = useState<Listing | null>(null);
   const [remoteAgent, setRemoteAgent] = useState<any>(null);
+  const [remoteAssoc, setRemoteAssoc] = useState<{ call: string; whatsapp: string } | null>(null);
   const [loadingRemote, setLoadingRemote] = useState(false);
 
   useEffect(() => {
-    if (!local) {
-      setLoadingRemote(true);
-      api.public
-        .getListing(id)
-        .then((detail) => {
-          const transformed = transformBackendListing(detail);
-          setRemote(transformed);
-          if (detail.agent_id) {
-            setRemoteAgent({
-              id: detail.agent_id,
-              code: detail.agent_id,
-              name: detail.agent_name,
-              phone: detail.contact_info?.phone || "",
-              ward: detail.ward_name,
-              status: detail.is_verified ? "active" : "suspended",
-              joined: "",
-            });
-          }
-        })
-        .catch(() => setRemote(null))
-        .finally(() => setLoadingRemote(false));
-    }
-  }, [id, local]);
+    const isNumericId = /^\d+$/.test(id);
+    if (local && (!isNumericId || local.description)) return;
+    let active = true;
+    setLoadingRemote(true);
+    api.public
+      .getListing(id)
+      .catch(async (err) => {
+        if (getToken() && session) {
+          return api.agent.getListing(id);
+        }
+        throw err;
+      })
+      .then((detail) => {
+        if (!active) return;
+        const transformed = transformBackendListing(detail);
+        setRemote(transformed);
+        if (detail.contact_info?.is_managed_by_association && detail.contact_info.phone) {
+          setRemoteAssoc({
+            call: detail.contact_info.phone,
+            whatsapp: detail.contact_info.whatsapp || detail.contact_info.phone,
+          });
+        } else {
+          setRemoteAssoc(null);
+        }
+        if (detail.agent_id) {
+          setRemoteAgent({
+            id: detail.agent_id,
+            code: detail.agent_id,
+            name: detail.agent_name,
+            phone: detail.contact_info?.phone || "",
+            ward: detail.ward_name,
+            status: detail.is_verified ? "active" : "suspended",
+            joined: "",
+          });
+        }
+      })
+      .catch(() => {
+        if (active && !local) setRemote(null);
+      })
+      .finally(() => {
+        if (active) setLoadingRemote(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, local?.id, local?.description, session]);
 
-  const l = local || remote;
+  const l = remote || local;
   const [img, setImg] = useState(0);
   const adminState = useAdmin();
   const { association } = adminState;
@@ -72,7 +96,7 @@ function PropertyPage() {
     return <Page><div className="card-base h-96 animate-pulse bg-muted" aria-label={t("Loading…")} /></Page>;
   const agent = (l ? agents.find((a) => a.id === l.agentId) : undefined) || remoteAgent;
   const hidden = l && (l.status !== "published" || l.availability === "taken");
-  const contact = publicContact(agent, association);
+  const contact = publicContact(agent, remoteAssoc || association);
   const view = listingView(l, { agentId: session, isAdmin: !!currentAdmin(adminState) });
   if (view === "unavailable")
     return (
@@ -94,7 +118,7 @@ function PropertyPage() {
     [t("Ward"), l.ward],
     [t("Landmark"), l.landmark],
     ...(l.category === "shop" ? ([[t("Size"), l.shopSize?.trim() || t("Not specified")]] as [string, string][]) : []),
-    ...(l.category === "house" ? ([[t("Type"), l.houseType ? t(l.houseType) : t("Not specified")], [t("Bedrooms"), String(l.beds)], [t("Bathrooms"), String(l.baths)]] as [string, string][]) : []),
+    ...(l.category === "house" ? ([[t("Type"), l.houseType ? t(l.houseType) : t("Not specified")], [t("Bedrooms"), l.beds != null ? String(l.beds) : t("Not specified")], [t("Bathrooms"), l.baths != null ? String(l.baths) : t("Not specified")]] as [string, string][]) : []),
     ...(l.category === "shop" ? ([[t("Commercial type"), l.shopType ? t(l.shopType) : "-"]] as [string, string][]) : []),
     ...(l.category === "land" ? ([[t("Size"), landSize(l) || "-"]] as [string, string][]) : []),
   ];

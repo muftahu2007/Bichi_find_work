@@ -380,3 +380,69 @@ class ExtendedCoverageTests(TestCase):
         self.assertEqual(res_del.status_code, status.HTTP_200_OK)
         self.assertFalse(AgentProfile.objects.filter(id=temp_profile.id).exists())
 
+    def test_agent_draft_save_and_publish_patch_with_photos(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.agent_token}')
+        # 1. Save as draft without photos and without owner authorization
+        res_draft = self.client.post('/api/agent/listings/', {
+            'category': 'house',
+            'listing_type': 'rent',
+            'title': 'Draft 3 Bedroom Bungalow',
+            'description': 'A spacious bungalow in a quiet area.',
+            'price': 300000,
+            'price_period': 'per_annum',
+            'ward': self.ward.id,
+            'area': self.area.id,
+            'status': 'draft',
+            'owner_authorization_confirmed': False,
+            'bedrooms': 3,
+            'house_type': 'Bungalow',
+        })
+        self.assertEqual(res_draft.status_code, status.HTTP_201_CREATED)
+        draft_id = res_draft.data['id']
+        self.assertEqual(res_draft.data['status'], 'draft')
+        self.assertFalse(Listing.objects.get(pk=draft_id).owner_authorization_confirmed)
+
+        # 2. Publishing without photo or owner auth via PATCH is refused
+        res_fail = self.client.patch(f'/api/agent/listings/{draft_id}/', {
+            'status': 'available',
+            'owner_authorization_confirmed': 'true',
+            'keep_photo_urls': '[]',
+        })
+        self.assertEqual(res_fail.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 3. Publish draft with uploaded photo & owner authorization
+        img = SimpleUploadedFile('house.jpg', b'\xff\xd8\xff\xe0test', content_type='image/jpeg')
+        res_pub = self.client.patch(f'/api/agent/listings/{draft_id}/', {
+            'status': 'available',
+            'owner_authorization_confirmed': 'true',
+            'title': 'Published 3 Bedroom Bungalow',
+            'bedrooms': '4',
+            'keep_photo_urls': '[]',
+            'photos': img,
+        }, format='multipart')
+        self.assertEqual(res_pub.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_pub.data['status'], 'available')
+        self.assertEqual(res_pub.data['title'], 'Published 3 Bedroom Bungalow')
+        self.assertEqual(res_pub.data['house_details']['bedrooms'], 4)
+        self.assertEqual(len(res_pub.data['photos']), 1)
+
+    def test_admin_location_update_invalidates_public_cache(self):
+        res1 = self.client.get('/api/public/locations/')
+        self.assertEqual(res1.status_code, status.HTTP_200_OK)
+        initial_areas = len(res1.data[0]['areas'])
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.admin_token}')
+        res_create = self.client.post('/api/admin/locations/areas/', {
+            'ward': self.ward.id,
+            'name': 'New Estate Area',
+        })
+        self.assertEqual(res_create.status_code, status.HTTP_201_CREATED)
+
+        self.client.credentials()
+        res2 = self.client.get('/api/public/locations/')
+        self.assertEqual(res2.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res2.data[0]['areas']), initial_areas + 1)
+
+

@@ -1,12 +1,9 @@
-import { logAudit } from "@/lib/admin";
-import { getState } from "@/lib/store";
-const who = (id: string) => { const a = getState().agents.find((x) => x.id === id); return a ? `${a.name} (${a.code})` : id; };
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { B, DemoNote, ErrorBox, QuestionSelect, SecretInput, useGuardedAction } from "@/components/rf/portal-ui";
-import { answerError, changePin, changeQuestion, getPortal, MSG, newPinError, setPortal, type Bi } from "@/lib/portal";
-import { api, getToken } from "@/lib/api";
+import { B, ErrorBox, QuestionSelect, SecretInput, useGuardedAction } from "@/components/rf/portal-ui";
+import { answerError, MSG, newPinError, type Bi } from "@/lib/portal";
+import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/security")({ component: Security });
 
@@ -32,7 +29,6 @@ function Security() {
       <h1 className="text-2xl font-extrabold md:col-span-2"><B t={{ en: "Account security", ha: "Tsaron asusu" }} /></h1>
       <PinForm />
       <QuestionForm />
-      <div className="md:col-span-2"><DemoNote>PIN and answer checks run in this browser only.</DemoNote></div>
     </div>
   );
 }
@@ -47,26 +43,20 @@ function PinForm() {
     e.preventDefault();
     const id = guard();
     if (!id) return;
-    if (getToken()) {
-      if (!cur) return setError(MSG.badCurrentPin);
-      const pe = newPinError(p1, p2);
-      if (pe) return setError(pe);
-      if (p1 === cur) return setError(MSG.pinSameOld);
-      try {
-        await api.agent.changePin({ current_pin: cur, new_pin: p1, confirm_pin: p2 });
-        setError(null);
-        setCur("");
-        setP1("");
-        setP2("");
-        toast.success("PIN changed / An canza PIN");
-      } catch (err: any) {
-        setError(mapAgentSecurityError(err));
-      }
-      return;
+    if (!cur) return setError(MSG.badCurrentPin);
+    const pe = newPinError(p1, p2);
+    if (pe) return setError(pe);
+    if (p1 === cur) return setError(MSG.pinSameOld);
+    try {
+      await api.agent.changePin({ current_pin: cur, new_pin: p1, confirm_pin: p2 });
+      setError(null);
+      setCur("");
+      setP1("");
+      setP2("");
+      toast.success("PIN changed / An canza PIN");
+    } catch (err: any) {
+      setError(mapAgentSecurityError(err));
     }
-    const r = changePin(getPortal(), id, cur, p1, p2);
-    setError(r.error);
-    if (!r.error) { setPortal(r.state); logAudit(who(id), "Agent changed PIN", who(id)); setCur(""); setP1(""); setP2(""); toast.success("PIN changed / An canza PIN"); }
   };
   return (
     <form onSubmit={submit} className="card-base space-y-4 p-5">
@@ -91,31 +81,25 @@ function QuestionForm() {
     e.preventDefault();
     const id = guard();
     if (!id) return;
-    if (getToken()) {
-      if (!cur) return setError(MSG.badCurrentPin);
-      const ae = answerError(q, a1, a2);
-      if (ae) return setError(ae);
-      try {
-        await api.agent.changeSecurityQuestion({
-          current_pin: cur,
-          security_question_id: q!,
-          security_answer: a1,
-          confirm_security_answer: a2,
-        });
-        setError(null);
-        setCur("");
-        setQ(null);
-        setA1("");
-        setA2("");
-        toast.success("Question changed / An canza tambaya");
-      } catch (err: any) {
-        setError(mapAgentSecurityError(err));
-      }
-      return;
+    if (!cur) return setError(MSG.badCurrentPin);
+    const ae = answerError(q, a1, a2);
+    if (ae) return setError(ae);
+    try {
+      await api.agent.changeSecurityQuestion({
+        current_pin: cur,
+        security_question_id: q!,
+        security_answer: a1,
+        confirm_security_answer: a2,
+      });
+      setError(null);
+      setCur("");
+      setQ(null);
+      setA1("");
+      setA2("");
+      toast.success("Question changed / An canza tambaya");
+    } catch (err: any) {
+      setError(mapAgentSecurityError(err));
     }
-    const r = changeQuestion(getPortal(), id, cur, q, a1, a2);
-    setError(r.error);
-    if (!r.error) { setPortal(r.state); logAudit(who(id), "Agent changed security question", who(id)); setCur(""); setQ(null); setA1(""); setA2(""); toast.success("Question changed / An canza tambaya"); }
   };
   return (
     <form onSubmit={submit} className="card-base space-y-4 p-5">

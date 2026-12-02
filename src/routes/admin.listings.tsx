@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { EyeOff, Search, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { removeWithUndo } from "@/components/rf/removal";
 import { ConfirmAction } from "@/components/rf/Shell";
 import { Section, useMe } from "@/components/rf/admin-ui";
 import { logAudit } from "@/lib/admin";
+import { api, getToken, transformBackendAgent, transformBackendListing } from "@/lib/api";
 import { CATEGORY_LABEL, DEAL_LABEL, formatListingPrice, type Listing } from "@/lib/data";
 import { listingSize } from "@/lib/land";
 import { actions, useStore } from "@/lib/store";
@@ -16,28 +17,56 @@ function ListingsPage() {
   const me = useMe()!;
   const st = useStore();
   const [q, setQ] = useState("");
+  const [loading, setLoading] = useState(() => Boolean(getToken()));
+
+  useEffect(() => {
+    if (!getToken()) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    Promise.all([api.admin.getListings(), api.admin.getAgents().catch(() => null)])
+      .then(([list, agents]) => {
+        if (!active) return;
+        if (Array.isArray(agents)) actions.setAgents(agents.map(transformBackendAgent));
+        if (Array.isArray(list)) actions.setAllListings(list.map(transformBackendListing));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const needle = q.trim().toLowerCase();
+  const findAgent = (l: Listing) =>
+    st.agents.find((a) => a.id === l.agentId || a.code === l.agentId);
   const rows = st.listings.filter(
     (l) =>
       !needle ||
       l.title.toLowerCase().includes(needle) ||
       l.ward.toLowerCase().includes(needle) ||
-      (st.agents.find((a) => a.id === l.agentId)?.name.toLowerCase().includes(needle) ?? false),
+      (findAgent(l)?.name.toLowerCase().includes(needle) ?? false) ||
+      (l.agentName?.toLowerCase().includes(needle) ?? false),
   );
 
-  const unpublish = (l: Listing) => {
+  const unpublish = async (l: Listing) => {
+    if (getToken()) {
+      try {
+        await api.admin.unpublishListing(l.id);
+      } catch (err: any) {
+        toast.error(err?.message || "Could not unpublish listing");
+        return;
+      }
+    }
     actions.setListingStatus(l.id, "unpublished");
     logAudit(me.username, "Listing unpublished", `${l.title} (${l.ward})`);
     toast.success("Listing unpublished");
   };
   const remove = (l: Listing) => {
     removeWithUndo(l, me.username);
-  };
-
-  const markAvailable = (l: Listing) => {
-    actions.setAvailability(l.id, "available");
-    logAudit(me.username, "Listing marked available", `${l.title} (${l.ward})`);
-    toast.success("Marked available / An mayar Akwai");
   };
 
   const badge = (l: Listing) =>
@@ -60,8 +89,14 @@ function ListingsPage() {
           onChange={(e) => setQ(e.target.value)}
         />
       </label>
+      {loading && rows.length === 0 && <p className="text-sm text-muted-foreground">Loading…</p>}
       {rows.map((l) => {
-        const agent = st.agents.find((a) => a.id === l.agentId);
+        const agent = findAgent(l);
+        const agentLabel = agent
+          ? `${agent.name} (${agent.code})`
+          : l.agentName
+            ? `${l.agentName} (${l.agentId})`
+            : "agent removed";
         return (
           <div key={l.id} className="card-base mb-3 flex flex-wrap items-start justify-between gap-3 p-4">
             <div>
@@ -70,17 +105,13 @@ function ListingsPage() {
               </p>
               <p className="text-sm text-muted-foreground">
                 {DEAL_LABEL[l.deal]} · {formatListingPrice(l)} · {listingSize(l)} · {l.ward}
-                {l.areaName ? ` — ${l.areaName}` : ""} ·{" "}
-                {agent ? `${agent.name} (${agent.code})` : "agent removed"}
+                {l.areaName ? ` — ${l.areaName}` : ""} · {agentLabel}
               </p>
             </div>
             <div className="flex items-center gap-2">
               {badge(l)}
               {l.availability === "taken" && (
-                <>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">Rented/Sold</span>
-                  <button type="button" className="btn-outline text-xs" onClick={() => markAvailable(l)}>Mark available</button>
-                </>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">Rented/Sold</span>
               )}
               {l.status === "published" && (
                 <ConfirmAction
@@ -93,7 +124,7 @@ function ListingsPage() {
                   title={`Unpublish "${l.title}"?`}
                   text="Visitors will no longer see this listing. The agent can publish it again."
                   confirmLabel="Unpublish"
-                  onConfirm={() => unpublish(l)}
+                  onConfirm={() => void unpublish(l)}
                 />
               )}
               <ConfirmAction

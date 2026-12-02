@@ -30,6 +30,9 @@ export interface Listing {
   images: string[];
   description: string;
   agentId: string;
+  /** Optional display metadata populated from live backend listing responses. */
+  agentName?: string;
+  isVerified?: boolean;
   status: ListingStatus;
   /** Shop size exactly as the agent typed it (free text, max 60 chars). Houses and land have none. */
   shopSize?: string;

@@ -4,6 +4,7 @@ import { choosableAreas, useAdmin } from "@/lib/admin";
 import type { Filters } from "@/lib/filters";
 import { CategoryPicker } from "./CategoryPicker";
 import { useT } from "@/lib/i18n";
+import { usePublicLocations } from "@/lib/locations";
 
 /** Shows typed digits with thousands separators; the filter keeps plain digits. */
 export function withCommas(digits: string) {
@@ -31,8 +32,15 @@ export function FilterPanel({
   const t = useT();
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => onChange({ ...value, [k]: v });
   const admin = useAdmin();
-  const wardNames = admin.wards.map((w) => w.name);
-  const areaNames = value.ward ? choosableAreas(admin, value.ward, value.area || undefined) : [];
+  const publicLocs = usePublicLocations();
+  const useLiveLocs = publicLocs.loaded && publicLocs.wards.length > 0;
+  const wardNames = useLiveLocs ? publicLocs.wards.map((w) => w.name) : admin.wards.map((w) => w.name);
+  const matchedWard = useLiveLocs ? publicLocs.wards.find((w) => w.name === value.ward) : undefined;
+  const areaNames = useLiveLocs
+    ? matchedWard?.areas.map((a) => a.name) ?? []
+    : value.ward
+      ? choosableAreas(admin, value.ward, value.area || undefined)
+      : [];
   return (
     <form
       className="space-y-4"

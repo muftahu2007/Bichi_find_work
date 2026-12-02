@@ -7,7 +7,7 @@ import { newEnquiry } from "./enquiries";
 import { addMyContact, type MyContact } from "./myContacts";
 import { logAudit } from "./admin";
 import { auditTarget, finalizeExpired, isPublic, startRemoval, undoRemoval, type PendingRemoval } from "./listingRules";
-import { api, transformBackendListing, getToken } from "./api";
+import { api, getAuthUser, transformBackendListing, getToken } from "./api";
 
 export interface State {
   listings: Listing[];
@@ -64,6 +64,7 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) state = migrate(JSON.parse(raw));
+    if (!getToken()) state = { ...state, session: null };
   } catch {
     /* ignore */
   }
@@ -123,7 +124,15 @@ export const actions = {
     const existing = getState().listings.find((x) => x.id === l.id);
     if (existing && existing.agentId !== agentId) return false;
     const agent = getState().agents.find((a) => a.id === agentId);
-    if (!agent || agent.status === "suspended") return false;
+    if (agent) {
+      if (agent.status === "suspended") return false;
+    } else {
+      const auth = getToken() ? getAuthUser() : null;
+      const authId = auth?.agentId || String(auth?.id ?? "");
+      if (!auth || auth.role !== "agent" || authId !== agentId || auth.status === "suspended") {
+        return false;
+      }
+    }
     const own = { ...l, agentId };
     set((s) => ({
       ...s,
@@ -131,6 +140,13 @@ export const actions = {
     }));
     return true;
   },
+  setAgentListings: (agentId: string, list: Listing[]) =>
+    set((s) => ({
+      ...s,
+      listings: [...list, ...s.listings.filter((x) => x.agentId !== agentId)],
+    })),
+  setAllListings: (list: Listing[]) => set((s) => ({ ...s, listings: list })),
+  setEnquiries: (enquiries: AgentEnquiry[]) => set((s) => ({ ...s, enquiries })),
   setListingStatus: (id: string, status: Listing["status"]) =>
     set((s) => ({ ...s, listings: s.listings.map((x) => (x.id === id ? { ...x, status } : x)) })),
   setAvailability: (id: string, availability: Listing["availability"]) =>
@@ -140,7 +156,9 @@ export const actions = {
     set((s) => startRemoval(s, id, actor, Date.now()));
     const numId = parseInt(id, 10);
     if (!isNaN(numId) && getToken()) {
-      api.agent.deleteListing(numId).catch(() => {});
+      const role = getAuthUser()?.role;
+      const req = role === "admin" || role === "super_admin" ? api.admin.removeListing(numId) : api.agent.deleteListing(numId);
+      req.catch(() => {});
     }
   },
   /** Restores a removed listing exactly as it was. False if the window has passed. */
@@ -151,7 +169,9 @@ export const actions = {
     logAudit(r.restored.actor, "Listing removal undone", auditTarget(r.restored.listing));
     const numId = parseInt(id, 10);
     if (!isNaN(numId) && getToken()) {
-      api.agent.undoRemoveListing(numId).catch(() => {});
+      const role = getAuthUser()?.role;
+      const req = role === "admin" || role === "super_admin" ? api.admin.undoRemoveListing(numId) : api.agent.undoRemoveListing(numId);
+      req.catch(() => {});
     }
     return true;
   },
@@ -216,7 +236,13 @@ export const actions = {
       const backendListings = await api.public.getListings();
       if (Array.isArray(backendListings)) {
         const transformed = backendListings.map(transformBackendListing);
-        set((s) => ({ ...s, listings: transformed }));
+        set((s) => {
+          const publicIds = new Set(transformed.map((t) => t.id));
+          const preservedNonPublic = s.listings.filter(
+            (l) => !publicIds.has(l.id) && (l.status !== "published" || l.availability === "taken")
+          );
+          return { ...s, listings: [...transformed, ...preservedNonPublic] };
+        });
       }
     } catch {
       /* offline fallback: keep existing listings */

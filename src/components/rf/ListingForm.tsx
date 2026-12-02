@@ -14,6 +14,7 @@ import { PLOT_SIZE_MAX, SHOP_SIZE_MAX, validatePlotSize } from "@/lib/land";
 import { MAX_PHOTOS, PHOTO_MAX_MSG, PHOTO_MIN_MSG, photoFileError, shrinkPhoto } from "@/lib/photos";
 import { useT } from "@/lib/i18n";
 import { choosableAreas, choosableWards, useAdmin } from "@/lib/admin";
+import { usePublicLocations } from "@/lib/locations";
 
 export interface Draft {
   category: Category;
@@ -148,20 +149,34 @@ export function ListingForm({
   submitLabel?: string;
   editingId?: string | undefined;
   editingCreatedAt?: string | undefined;
-  onSave: (l: Listing) => void;
+  onSave: (l: Listing) => void | Promise<void>;
   onCancel?: () => void;
 }) {
   const t = useT();
   const [d, setD] = useState<Draft>(initial);
   const [errs, setErrs] = useState<Partial<Record<FieldKey, string>>>({});
   const [photoMsg, setPhotoMsg] = useState("");
+  const [saving, setSaving] = useState(false);
   agentId = agentId ?? "";
   const adminS = useAdmin();
-  const wardOpts = choosableWards(adminS, initial.ward);
-  const areaOpts = choosableAreas(adminS, d.ward, d.ward === initial.ward ? initial.areaName : undefined);
+  const publicLocs = usePublicLocations();
+  const useLiveLocs = publicLocs.loaded && publicLocs.wards.length > 0;
+  const wardOpts = useLiveLocs
+    ? Array.from(new Set([...publicLocs.wards.map((w) => w.name), ...(initial.ward ? [initial.ward] : [])]))
+    : choosableWards(adminS, initial.ward);
+  const matchedPublicWard = useLiveLocs ? publicLocs.wards.find((w) => w.name === d.ward) : undefined;
+  const areaOpts = useLiveLocs
+    ? Array.from(
+        new Set([
+          ...(matchedPublicWard?.areas.map((a) => a.name) ?? []),
+          ...(d.ward === initial.ward && initial.areaName ? [initial.areaName] : []),
+        ])
+      )
+    : choosableAreas(adminS, d.ward, d.ward === initial.ward ? initial.areaName : undefined);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((p) => ({ ...p, [k]: v }));
 
-  const save = (mode: "publish" | "draft") => {
+  const save = async (mode: "publish" | "draft") => {
+    if (saving) return;
     const found = validateFields(d, mode, { wards: wardOpts, areas: areaOpts });
     setErrs(found);
     if (Object.keys(found).length) {
@@ -170,7 +185,12 @@ export function ListingForm({
     }
     const id = editingId ?? `u${Date.now().toString(36)}`;
     const createdAt = editingCreatedAt ?? new Date().toISOString().slice(0, 10);
-    onSave(draftToListing(d, id, createdAt, agentId, mode === "publish" ? "published" : "draft"));
+    setSaving(true);
+    try {
+      await onSave(draftToListing(d, id, createdAt, agentId, mode === "publish" ? "published" : "draft"));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const addPhotos = async (files: FileList | null) => {
@@ -342,9 +362,9 @@ export function ListingForm({
         )}
 
         <div className="flex flex-col gap-2 sm:flex-row">
-          <button type="submit" className="btn-primary flex-1"><Send className="h-4 w-4" /> {submitLabel ?? t("Publish listing")}</button>
-          <button type="button" className="btn-outline" onClick={() => save("draft")}><Save className="h-4 w-4" /> {t("Save as draft")}</button>
-          {onCancel && <button type="button" className="btn-outline" onClick={onCancel}>{t("Cancel")}</button>}
+          <button type="submit" disabled={saving} className="btn-primary flex-1"><Send className="h-4 w-4" /> {saving ? t("Saving…") : (submitLabel ?? t("Publish listing"))}</button>
+          <button type="button" disabled={saving} className="btn-outline" onClick={() => void save("draft")}><Save className="h-4 w-4" /> {t("Save as draft")}</button>
+          {onCancel && <button type="button" disabled={saving} className="btn-outline" onClick={onCancel}>{t("Cancel")}</button>}
         </div>
         <p className="text-xs text-muted-foreground">{t("Drafts are hidden from the public. Publishing needs photos and owner authorisation.")}</p>
       </form>

@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Eye, EyeOff, LogOut } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { getState } from "@/lib/store";
 import { getActiveAgentSession, getPortal, portalLogout, QUESTIONS, MSG, type Bi } from "@/lib/portal";
@@ -16,10 +16,6 @@ export function B({ t, className }: { t: Bi; className?: string }) {
   );
 }
 export const bi = (t: Bi) => `${t.en} / ${t.ha}`;
-
-export function DemoNote({ children }: { children: ReactNode }) {
-  return null;
-}
 
 export function ErrorBox({ error }: { error: Bi | null }) {
   if (!error) return null;

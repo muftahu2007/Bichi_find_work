@@ -1,11 +1,8 @@
-import { logAudit } from "@/lib/admin";
-import { findAgent } from "@/lib/portal";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { B, Countdown, ErrorBox, SecretInput } from "@/components/rf/portal-ui";
-import { getPortal, QUESTIONS, resetPin, resetQuestion, setPortal, type Bi } from "@/lib/portal";
+import { QUESTIONS, type Bi } from "@/lib/portal";
 import { isValidPhone } from "@/lib/auth";
-import { getState } from "@/lib/store";
 import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/forgot")({ component: Forgot });
@@ -31,19 +28,18 @@ function Forgot() {
         setQ(res.question_id);
         return;
       }
+      setError({ en: "No security question set for this phone", ha: "Babu tambayar tsaro da aka saita don wannan lambar waya" });
     } catch (apiErr: any) {
       if (apiErr.status === 429) {
         setLockedUntil(Date.now() + 30 * 60_000);
         setError({ en: "Too many wrong attempts. Try again in 30 minutes", ha: "An gwada ba daidai ba sau da yawa. Sake gwadawa bayan minti 30" });
         return;
       }
-      if (apiErr.status && apiErr.status !== 0) {
-        setError({ en: apiErr.message || "No security question set for this phone", ha: "Babu tambayar tsaro da aka saita don wannan lambar waya" });
-        return;
-      }
+      setError({
+        en: apiErr.message || "No security question set for this phone",
+        ha: apiErr.status === 0 ? "Ba a iya haɗawa da uwar garke ba." : "Babu tambayar tsaro da aka saita don wannan lambar waya",
+      });
     }
-
-    setQ(resetQuestion(getPortal(), getState().agents, phone));
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -63,21 +59,11 @@ function Forgot() {
         setError({ en: "Too many wrong answers. Try again in 30 minutes", ha: "Amsa ba daidai ba sau da yawa. Sake gwadawa bayan minti 30" });
         return;
       }
-      if (apiErr.status && apiErr.status !== 0) {
-        setError({ en: apiErr.message || "Answer or details not correct", ha: "Amsa ko bayanai ba daidai ba ne" });
-        return;
-      }
+      setError({
+        en: apiErr.message || "Answer or details not correct",
+        ha: apiErr.status === 0 ? "Ba a iya haɗawa da uwar garke ba." : "Amsa ko bayanai ba daidai ba ne",
+      });
     }
-
-    const { state, result } = resetPin(getPortal(), getState().agents, phone, answer, pin, pin2, Date.now());
-    setPortal(state);
-    const a = findAgent(getState().agents, phone);
-    const target = a ? `${a.name} (${a.code})` : "Unknown phone";
-    if (result.ok) { logAudit(target, "Agent PIN reset with security question (all sessions ended)", target); return setDone(true); }
-    if (result.lockedUntil && result.lockedUntil - Date.now() > 31 * 60_000) logAudit("agent", "Forgot-PIN locked for 10 hours", target);
-    else if (result.lockedUntil && result.lockedUntil !== lockedUntil) logAudit("agent", "Forgot-PIN locked for 30 minutes", target);
-    setError(result.error);
-    setLockedUntil(result.lockedUntil ?? 0);
   };
 
   if (done)

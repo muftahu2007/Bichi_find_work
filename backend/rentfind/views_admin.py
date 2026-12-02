@@ -1,6 +1,7 @@
 from datetime import timedelta
 from django.utils import timezone
 from django.db import transaction
+from django.core.cache import cache
 from django.contrib.auth.hashers import make_password
 
 from rest_framework.response import Response
@@ -334,6 +335,7 @@ class AdminWardListCreateView(BaseRentFindAPIView):
             return Response({'detail': 'Ward already exists.'}, status=status.HTTP_400_BAD_REQUEST)
 
         ward = Ward.objects.create(name=name)
+        cache.delete("public_locations_cache")
         log_audit(request.user.username or request.user.name, "ward added", name)
         serializer = WardSerializer(ward)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -353,6 +355,7 @@ class AdminWardDetailUpdateView(BaseRentFindAPIView):
             ward.is_active = bool(request.data['is_active'])
 
         ward.save()
+        cache.delete("public_locations_cache")
         log_audit(request.user.username or request.user.name, "ward updated", ward.name)
         serializer = WardSerializer(ward)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -386,6 +389,7 @@ class AdminAreaListCreateView(BaseRentFindAPIView):
                 return Response({'detail': 'Area already exists in this ward.'}, status=status.HTTP_400_BAD_REQUEST)
 
         area = Area.objects.create(ward=ward, name=name)
+        cache.delete("public_locations_cache")
         log_audit(request.user.username or request.user.name, "area added", f"{name} ({ward.name})")
         serializer = AreaSerializer(area)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -411,6 +415,7 @@ class AdminAreaDetailUpdateView(BaseRentFindAPIView):
             area.is_active = bool(request.data['is_active'])
 
         area.save()
+        cache.delete("public_locations_cache")
         log_audit(request.user.username or request.user.name, "area updated", area.name)
         serializer = AreaSerializer(area)
         return Response(serializer.data, status=status.HTTP_200_OK)

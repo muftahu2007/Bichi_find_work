@@ -6,10 +6,10 @@ import { Page } from "@/components/rf/Shell";
 import { Countdown } from "@/components/rf/portal-ui";
 import { AError, AField, PwInput, useMe } from "@/components/rf/admin-ui";
 import {
-  adminLogin, changePassword, completeReset, getAdmin, MSG_FORGOT, passwordError, setAdmin,
+  getAdmin, MSG_FORGOT, passwordError, setAdmin,
   useAdmin, useAdminReady,
 } from "@/lib/admin";
-import { api, getToken, setToken } from "@/lib/api";
+import { api, getToken } from "@/lib/api";
 import { isSurfaceEnabled } from "@/lib/surface";
 
 export const Route = createFileRoute("/admin")({
@@ -107,31 +107,24 @@ function FirstPassword() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (getToken()) {
-      const pe = passwordError(p1, p2, me.username);
-      if (pe) return setError(pe);
-      try {
-        await api.auth.firstLoginSetup({
-          new_password: p1,
-          confirm_password: p2,
-        });
-        const current = getAdmin();
-        setAdmin({
-          ...current,
-          admins: current.admins.map((a) =>
-            a.id === me.id ? { ...a, mustChangePw: false } : a
-          ),
-        });
-        toast.success("Password changed");
-      } catch (err: any) {
-        setError(err.message || "Could not change password");
-      }
-      return;
+    const pe = passwordError(p1, p2, me.username);
+    if (pe) return setError(pe);
+    try {
+      await api.auth.firstLoginSetup({
+        new_password: p1,
+        confirm_password: p2,
+      });
+      const current = getAdmin();
+      setAdmin({
+        ...current,
+        admins: current.admins.map((a) =>
+          a.id === me.id ? { ...a, mustChangePw: false } : a
+        ),
+      });
+      toast.success("Password changed");
+    } catch (err: any) {
+      setError(err.message || "Could not change password");
     }
-    const r = changePassword(getAdmin(), me.id, cur, p1, p2, Date.now());
-    setAdmin(r.state);
-    setError(r.error);
-    if (!r.error) toast.success("Password changed");
   };
   return (
     <form onSubmit={submit} className="card-base mx-auto max-w-sm space-y-4 p-5">
@@ -198,18 +191,9 @@ function AdminLogin() {
         setError("Too many wrong password attempts. Try again in 15 minutes");
         return;
       }
-      if (apiErr.status && apiErr.status > 0) {
-        setError(apiErr.message || "Username or password not correct");
-        setPw("");
-        return;
-      }
+      setError(apiErr.message || "Username or password not correct");
+      if (apiErr.status && apiErr.status > 0) setPw("");
     }
-
-    const r = adminLogin(getAdmin(), username, pw, Date.now());
-    setAdmin(r.state);
-    setPw("");
-    setError(r.error);
-    setLockedUntil(r.lockedUntil ?? 0);
   };
   const forgot = async (e: React.FormEvent) => {
     e.preventDefault();

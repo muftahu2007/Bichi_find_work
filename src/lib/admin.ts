@@ -3,6 +3,7 @@
 // passwords server-side, send real emails and enforce these rules there.
 import { useSyncExternalStore } from "react";
 import { demoHash, isValidPhone, normalizePhone } from "./auth";
+import { getToken } from "./api";
 import { UNASSIGNED_AREAS, WARDS, type Agent } from "./data";
 
 export type Role = "super" | "admin";
@@ -369,8 +370,23 @@ export const randomToken = () => rand(24);
 
 // ---------- browser store ----------
 
+export function emptyAdmin(): AdminState {
+  return {
+    admins: [],
+    wards: [],
+    unassigned: [],
+    audit: [],
+    association: null,
+    recovery: [],
+    loginAttempts: {},
+    resetTokens: {},
+    resetRequests: {},
+    session: null,
+  };
+}
+
 const KEY = "rentfind-admin-v4";
-let state: AdminState = seedAdmin();
+let state: AdminState = emptyAdmin();
 const server = state;
 let loaded = false;
 const subs = new Set<() => void>();
@@ -378,9 +394,13 @@ const subs = new Set<() => void>();
 function load() {
   if (loaded || typeof window === "undefined") return;
   loaded = true;
+  if (!getToken()) {
+    state = emptyAdmin();
+    return;
+  }
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) state = { ...seedAdmin(), ...JSON.parse(raw) };
+    if (raw) state = { ...emptyAdmin(), ...JSON.parse(raw) };
   } catch { /* ignore */ }
 }
 export function getAdmin() { load(); return state; }
