@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
 import { type Agent, type AgentEnquiry, type ContactChannel, type Listing } from "./data";
-import { demoHash, type Credentials } from "./auth";
 import type { Lang } from "./i18n";
 import { migrateArea, migrateLand } from "./land";
 import { newEnquiry } from "./enquiries";
@@ -15,10 +14,6 @@ export interface State {
   /** Recorded enquiries (SRS FR-22). Association taps are recorded against the listing too. */
   enquiries: AgentEnquiry[];
   saved: string[];
-  /** Demo credentials: hashes only, never the PIN itself. */
-  creds: Credentials;
-  /** Logged-in agent id (demo session in this browser). */
-  session: string | null;
   lang: Lang;
   /** Removed listings still inside their 10-second undo window. */
   pendingRemovals: PendingRemoval[];
@@ -32,8 +27,6 @@ const initial: State = {
   agents: [],
   enquiries: [],
   saved: [],
-  creds: {},
-  session: null,
   lang: "en",
   pendingRemovals: [],
   myContacts: [],
@@ -49,13 +42,14 @@ export function cleanListing(l: Listing): Listing {
   return (out.deal as string) === "both" ? { ...out, deal: "rent" } : out;
 }
 
-function migrate(raw: Partial<State>): State {
+function migrate(raw: Partial<State> & { creds?: unknown; session?: unknown }): State {
+  const { creds: _creds, session: _session, ...persisted } = raw;
   const agents = (raw.agents ?? []).map((a, i) => ({
     ...a,
     code: a.code ?? `RF-${String(100 + i)}`,
   }));
   const listings = (raw.listings ?? []).map(cleanListing);
-  return { ...initial, ...raw, agents, listings, creds: raw.creds ?? {} };
+  return { ...initial, ...persisted, agents, listings };
 }
 
 function load() {
@@ -63,8 +57,12 @@ function load() {
   loaded = true;
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) state = migrate(JSON.parse(raw));
-    if (!getToken()) state = { ...state, session: null };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<State> & { creds?: unknown; session?: unknown };
+      state = migrate(parsed);
+      if ("creds" in parsed || "session" in parsed) localStorage.setItem(KEY, JSON.stringify(state));
+    }
+    localStorage.removeItem("rentfind-agent-portal-v2");
   } catch {
     /* ignore */
   }
@@ -183,7 +181,7 @@ export const actions = {
     r.finalized.forEach((p) => logAudit(p.actor, "Listing removed", auditTarget(p.listing)));
   },
   setAgents: (agents: Agent[]) => set((s) => ({ ...s, agents })),
-  addAgent: (a: Agent) => set((s) => ({ ...s, agents: [a, ...s.agents], creds: { ...s.creds, [a.id]: {} } })),
+  addAgent: (a: Agent) => set((s) => ({ ...s, agents: [a, ...s.agents] })),
   updateAgent: (id: string, p: Partial<Agent>) =>
     set((s) => ({ ...s, agents: s.agents.map((a) => (a.id === id ? { ...a, ...p } : a)) })),
   /** Removes the agent and all their listings. */
@@ -203,10 +201,6 @@ export const actions = {
     })),
   setAgentStatus: (id: string, status: Agent["status"]) =>
     set((s) => ({ ...s, agents: s.agents.map((a) => (a.id === id ? { ...a, status } : a)) })),
-  setPin: (agentId: string, pin: string) =>
-    set((s) => ({ ...s, creds: { ...s.creds, [agentId]: { pinHash: demoHash(agentId, pin) } } })),
-  login: (agentId: string) => set((s) => ({ ...s, session: agentId })),
-  logout: () => set((s) => ({ ...s, session: null })),
   /** Records an enquiry on a listing tap (SRS FR-22). Deduped to once per listing + channel per 60 seconds. Never blocks the link. */
   recordEnquiry: (listingId: string, channel: ContactChannel) => {
     const listing = getState().listings.find((l) => l.id === listingId);

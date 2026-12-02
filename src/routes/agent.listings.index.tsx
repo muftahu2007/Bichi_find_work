@@ -8,7 +8,7 @@ import { B, useGuardedAction } from "@/components/rf/portal-ui";
 import { api, getToken, transformBackendListing } from "@/lib/api";
 import { formatListingPrice, type Listing } from "@/lib/data";
 import { listingSize } from "@/lib/land";
-import { getActiveAgentSession, usePortal } from "@/lib/portal";
+import { getActiveAgentSession } from "@/lib/portal";
 import { actions, useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/agent/listings/")({ component: MyListings });
@@ -20,10 +20,9 @@ const AVAIL: Record<NonNullable<Listing["availability"]>, string> = {
 };
 
 function MyListings() {
-  const portal = usePortal();
-  const { listings, agents } = useStore();
+  const { listings } = useStore();
   const guard = useGuardedAction();
-  const me = getActiveAgentSession(portal, agents)?.agent.id;
+  const me = getActiveAgentSession()?.agent.id;
   const [loading, setLoading] = useState(() => Boolean(getToken()));
 
   useEffect(() => {

@@ -63,6 +63,7 @@ export interface Agent {
   ward: string;
   status: "active" | "suspended";
   joined: string;
+  mustChangePin?: boolean;
 }
 
 export interface Enquiry {

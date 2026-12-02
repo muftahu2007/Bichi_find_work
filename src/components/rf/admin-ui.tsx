@@ -2,9 +2,12 @@ import { Copy, Eye, EyeOff, ShieldAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { currentAdmin, useAdmin, type Admin } from "@/lib/admin";
+import { useAuthUser } from "@/lib/api";
 
 export function useMe(): Admin | null {
-  return currentAdmin(useAdmin());
+  useAdmin();
+  useAuthUser();
+  return currentAdmin();
 }
 
 export function AField({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {

@@ -14,7 +14,6 @@ import {
 } from "@/lib/admin";
 import type { Agent } from "@/lib/data";
 import { actions, useStore } from "@/lib/store";
-import { hasLongResetLock, usePortal } from "@/lib/portal";
 import { api, getToken, transformBackendAgent, transformBackendListing } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/")({ component: AgentsPage });
@@ -23,7 +22,6 @@ function AgentsPage() {
   const me = useMe()!;
   const s = useAdmin();
   const st = useStore();
-  const portal = usePortal();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [once, setOnce] = useState<{ title: string; values: string[] } | null>(null);
@@ -165,7 +163,6 @@ function AgentsPage() {
           </div>
         )}
         {st.agents.map((a) => {
-          const acc = portal.accounts[a.id];
           if (editing === a.id)
             return (
               <div key={a.id} className="card-base mb-3">
@@ -192,8 +189,7 @@ function AgentsPage() {
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {a.status === "suspended" && <Badge kind="warn">Suspended</Badge>}
-                  {acc?.mustChangePin && <Badge>Setup pending</Badge>}
-                  {hasLongResetLock(portal, a.id, Date.now()) && <Badge kind="bad">PIN reset locked (10 h)</Badge>}
+                  {a.mustChangePin && <Badge>Setup pending</Badge>}
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">

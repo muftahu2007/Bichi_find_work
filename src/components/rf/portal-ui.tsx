@@ -2,8 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Eye, EyeOff, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { getState } from "@/lib/store";
-import { getActiveAgentSession, getPortal, portalLogout, QUESTIONS, MSG, type Bi } from "@/lib/portal";
+import { getActiveAgentSession, QUESTIONS, MSG, type Bi } from "@/lib/portal";
 import { api, setToken } from "@/lib/api";
 
 /** English text with Hausa underneath. */
@@ -85,17 +84,15 @@ export function Countdown({ until, onDone }: { until: number; onDone?: () => voi
 }
 
 /**
- * Simulated server check before every portal action: returns the agent id,
- * or logs out (session ended / account suspended) and returns null.
+ * Checks the Django-backed agent session before every portal action.
  */
 export function useGuardedAction() {
   const navigate = useNavigate();
   return (): string | null => {
-    const v = getActiveAgentSession(getPortal(), getState().agents);
+    const v = getActiveAgentSession();
     if (!v || v.agent.status !== "active") {
       api.auth.logout().catch(() => {});
       setToken(null);
-      portalLogout();
       if (v) toast.error(bi(MSG.suspended));
       navigate({ to: "/agent" });
       return null;
@@ -112,7 +109,6 @@ export function LogoutButton() {
       onClick={() => {
         api.auth.logout().catch(() => {});
         setToken(null);
-        portalLogout();
         navigate({ to: "/agent" });
       }}
     >

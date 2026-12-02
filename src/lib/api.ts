@@ -5,6 +5,7 @@
  */
 
 import type { Agent, Category, Deal, Listing, ListingStatus } from "./data";
+import { useSyncExternalStore } from "react";
 
 export const API_BASE_URL =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
@@ -19,6 +20,21 @@ export function resolveMediaUrl(url: string | null | undefined): string {
 
 const TOKEN_KEY = "rentfind_auth_token";
 const USER_KEY = "rentfind_auth_user";
+let authUserSnapshot: AuthUser | null | undefined;
+const authSubscribers = new Set<() => void>();
+
+function notifyAuthChange() {
+  authSubscribers.forEach((subscriber) => subscriber());
+}
+
+export function subscribeAuth(callback: () => void) {
+  authSubscribers.add(callback);
+  return () => authSubscribers.delete(callback);
+}
+
+export function useAuthUser() {
+  return useSyncExternalStore(subscribeAuth, getAuthUser, () => null);
+}
 
 // ── Auth Token Helpers ────────────────────────────────────────────────────────
 
@@ -34,6 +50,8 @@ export function setToken(token: string | null) {
   } else {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
+    authUserSnapshot = null;
+    notifyAuthChange();
   }
 }
 
@@ -51,12 +69,14 @@ export interface AuthUser {
 
 export function getAuthUser(): AuthUser | null {
   if (typeof window === "undefined") return null;
+  if (authUserSnapshot !== undefined) return authUserSnapshot;
   try {
     const raw = localStorage.getItem(USER_KEY);
-    return raw ? JSON.parse(raw) : null;
+    authUserSnapshot = raw ? JSON.parse(raw) : null;
   } catch {
-    return null;
+    authUserSnapshot = null;
   }
+  return authUserSnapshot;
 }
 
 export function setAuthUser(user: AuthUser | null) {
@@ -66,6 +86,8 @@ export function setAuthUser(user: AuthUser | null) {
   } else {
     localStorage.removeItem(USER_KEY);
   }
+  authUserSnapshot = user;
+  notifyAuthChange();
 }
 
 // ── Request Runner ───────────────────────────────────────────────────────────
@@ -338,6 +360,7 @@ export function transformBackendAgent(b: BackendAgentProfile): Agent {
     ward: b.home_ward_name,
     status: b.status,
     joined: b.added_date?.slice(0, 10) || new Date().toISOString().slice(0, 10),
+    mustChangePin: b.must_change_pin,
   };
 }
 

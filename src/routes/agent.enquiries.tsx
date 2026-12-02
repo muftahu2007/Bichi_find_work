@@ -6,7 +6,7 @@ import { B } from "@/components/rf/portal-ui";
 import { api, getToken, transformBackendListing } from "@/lib/api";
 import type { ContactChannel } from "@/lib/data";
 import { countPerListing, enquiriesForAgent } from "@/lib/enquiries";
-import { getActiveAgentSession, usePortal } from "@/lib/portal";
+import { getActiveAgentSession } from "@/lib/portal";
 import { actions, useStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 
@@ -19,9 +19,8 @@ const CH = {
 } as const;
 
 function MyEnquiries() {
-  const portal = usePortal();
-  const { listings, agents, enquiries } = useStore();
-  const me = getActiveAgentSession(portal, agents)?.agent.id;
+  const { listings, enquiries } = useStore();
+  const me = getActiveAgentSession()?.agent.id;
   const t = useT();
   const [titles, setTitles] = useState<Record<string, string>>({});
 

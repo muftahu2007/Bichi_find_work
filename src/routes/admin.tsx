@@ -9,7 +9,7 @@ import {
   getAdmin, MSG_FORGOT, passwordError, setAdmin,
   useAdmin, useAdminReady,
 } from "@/lib/admin";
-import { api, getToken } from "@/lib/api";
+import { api, getToken, setToken } from "@/lib/api";
 import { isSurfaceEnabled } from "@/lib/surface";
 
 export const Route = createFileRoute("/admin")({
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/admin")({
 
 function logout() {
   api.auth.logout().catch(() => {});
-  setAdmin({ ...getAdmin(), session: null });
+  setToken(null);
 }
 
 function AdminLayout() {
@@ -114,13 +114,6 @@ function FirstPassword() {
         new_password: p1,
         confirm_password: p2,
       });
-      const current = getAdmin();
-      setAdmin({
-        ...current,
-        admins: current.admins.map((a) =>
-          a.id === me.id ? { ...a, mustChangePw: false } : a
-        ),
-      });
       toast.success("Password changed");
     } catch (err: any) {
       setError(err.message || "Could not change password");
@@ -172,9 +165,7 @@ function AdminLogin() {
         email: res.email || existing?.email || `${res.username}@rentfind.ng`,
         role: (res.role === "super_admin" ? "super" : "admin") as "super" | "admin",
         active: true,
-        pwHash: "live_session",
         mustChangePw: res.must_change_pin,
-        sessionVersion: existing?.sessionVersion ?? 1,
       };
       const admins = existing
         ? current.admins.map((a) => (a === existing ? adminObj : a))
@@ -182,7 +173,6 @@ function AdminLogin() {
       setAdmin({
         ...current,
         admins,
-        session: { adminId: adminObj.id, version: adminObj.sessionVersion },
       });
       return;
     } catch (apiErr: any) {

@@ -7,6 +7,7 @@ import { CATEGORY_LABEL, DEAL_LABEL, formatListingPrice, shortNaira, type Listin
 import { actions, useStore, useStoreReady } from "@/lib/store";
 import { landSize } from "@/lib/land";
 import { currentAdmin, useAdmin } from "@/lib/admin";
+import { useAuthUser } from "@/lib/api";
 import { listingView } from "@/lib/listingRules";
 import { publicContact } from "@/lib/agentContact";
 import { AssociationContact } from "@/components/rf/AssociationContact";
@@ -90,6 +91,7 @@ function PropertyPage() {
   const l = remote || local;
   const [img, setImg] = useState(0);
   const adminState = useAdmin();
+  useAuthUser();
   const { association } = adminState;
 
   if (!l && (!ready || loadingRemote))
@@ -97,7 +99,7 @@ function PropertyPage() {
   const agent = (l ? agents.find((a) => a.id === l.agentId) : undefined) || remoteAgent;
   const hidden = l && (l.status !== "published" || l.availability === "taken");
   const contact = publicContact(agent, remoteAssoc || association);
-  const view = listingView(l, { agentId: session, isAdmin: !!currentAdmin(adminState) });
+  const view = listingView(l, { agentId: session, isAdmin: !!currentAdmin() });
   if (view === "unavailable")
     return (
       <Page>

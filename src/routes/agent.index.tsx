@@ -3,7 +3,6 @@ import { LogIn } from "lucide-react";
 import { useState } from "react";
 import { B, Countdown, ErrorBox, SecretInput } from "@/components/rf/portal-ui";
 import type { Bi } from "@/lib/portal";
-import { actions } from "@/lib/store";
 import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/")({ component: Login });
@@ -21,7 +20,6 @@ function Login() {
 
     try {
       const res = await api.auth.agentLogin(id, pin);
-      actions.login(res.agent_id);
       navigate({ to: res.must_change_pin ? "/agent/setup" : "/agent/listings" });
       return;
     } catch (apiErr: any) {

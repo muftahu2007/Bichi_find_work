@@ -52,9 +52,7 @@ function SettingsPage() {
         ...(a.phone ? { phone: a.phone } : {}),
         role: (a.role === "super_admin" ? "super" : "admin") as "super" | "admin",
         active: a.status === "active",
-        pwHash: "live_session",
         mustChangePw: a.must_change_pin,
-        sessionVersion: 1,
       }));
       setAdmin({ ...current, admins: mapped });
     }).catch(() => {});

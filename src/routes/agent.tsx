@@ -3,9 +3,9 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/rf/Shell";
 import { bi, LogoutButton } from "@/components/rf/portal-ui";
-import { MSG, getActiveAgentSession, portalLogout, usePortal, usePortalReady } from "@/lib/portal";
-import { api, setToken } from "@/lib/api";
-import { useStore, useStoreReady } from "@/lib/store";
+import { MSG, getActiveAgentSession } from "@/lib/portal";
+import { api, setToken, useAuthUser } from "@/lib/api";
+import { useStoreReady } from "@/lib/store";
 import { isSurfaceEnabled } from "@/lib/surface";
 
 export const Route = createFileRoute("/agent")({
@@ -38,14 +38,11 @@ function redirectFor(path: string, signedIn: boolean, mustChange: boolean): stri
 }
 
 function AgentLayout() {
-  const portal = usePortal();
-  const { agents } = useStore();
-  const portalReady = usePortalReady();
-  const storeReady = useStoreReady();
-  const ready = portalReady && storeReady;
+  const authUser = useAuthUser();
+  const ready = useStoreReady();
   const path = norm(useLocation({ select: (l) => l.pathname }));
   const navigate = useNavigate();
-  const v = getActiveAgentSession(portal, agents);
+  const v = authUser?.role === "agent" ? getActiveAgentSession() : null;
   const suspended = v?.agent.status === "suspended";
   const target = ready ? redirectFor(path, !!v && !suspended, !!v?.acc.mustChangePin) : null;
 
@@ -54,13 +51,10 @@ function AgentLayout() {
     if (suspended) {
       api.auth.logout().catch(() => {});
       setToken(null);
-      portalLogout();
       toast.error(bi(MSG.suspended));
-    } else if (portal.session && !v) {
-      portalLogout();
     }
     if (target) navigate({ to: target, replace: true });
-  }, [ready, suspended, target, portal.session, v, navigate]);
+  }, [ready, suspended, target, v, navigate]);
 
   if (!ready || target) return <Page><p className="text-muted-foreground">Loading… / Ana lodawa…</p></Page>;
 

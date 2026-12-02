@@ -15,7 +15,7 @@ export const Route = createFileRoute("/admin/administrators")({
   ),
 });
 
-function mapBackendAdmin(a: BackendAdminUser, existing?: Admin): Admin {
+function mapBackendAdmin(a: BackendAdminUser): Admin {
   return {
     id: String(a.id),
     name: a.name,
@@ -24,9 +24,7 @@ function mapBackendAdmin(a: BackendAdminUser, existing?: Admin): Admin {
     ...(a.phone ? { phone: a.phone } : {}),
     role: a.role === "super_admin" ? "super" : "admin",
     active: a.status === "active",
-    pwHash: existing?.pwHash ?? "live_session",
     mustChangePw: a.must_change_pin,
-    sessionVersion: existing?.sessionVersion ?? 1,
   };
 }
 
@@ -34,10 +32,7 @@ async function syncBackendAdmins() {
   const list = await api.admin.getAdministrators();
   const current = getAdmin();
   const mapped = list.map((a) => {
-    const existing = current.admins.find(
-      (x) => x.id === String(a.id) || x.username.toLowerCase() === a.username.toLowerCase()
-    );
-    return mapBackendAdmin(a, existing);
+    return mapBackendAdmin(a);
   });
   setAdmin({ ...current, admins: mapped });
 }
@@ -138,7 +133,7 @@ function NewAdminForm({ onDone, onOnce }: { onDone: () => void; onOnce: (o: { ti
         name: name.trim(),
         username: username.trim().toLowerCase(),
         email: email.trim().toLowerCase(),
-        phone: phone.trim() || undefined,
+        ...(phone.trim() ? { phone: phone.trim() } : {}),
       });
       await syncBackendAdmins().catch(() => {});
       if (res.temporary_password) {
