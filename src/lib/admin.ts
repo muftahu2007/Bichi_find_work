@@ -197,7 +197,7 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<AdminState> & {
+      const parsed = JSON.parse(raw) as Omit<Partial<AdminState>, "admins"> & {
         admins?: Array<Admin & { pwHash?: unknown; sessionVersion?: unknown }>;
         recovery?: unknown;
         loginAttempts?: unknown;

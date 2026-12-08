@@ -113,7 +113,12 @@ export function PropertyCard({ l }: { l: Listing }) {
           <SaveButton id={l.id} />
         </div>
         <h3 className="text-lg font-bold leading-snug">{l.title}</h3>
-        <p className="flex items-center gap-1 text-sm text-muted-foreground"><MapPin className="h-4 w-4" />{l.ward}{l.areaName ? `, ${l.areaName}` : ""} · {l.landmark}</p>
+        <p className="flex items-center gap-1 text-sm text-muted-foreground">
+          <MapPin className="h-4 w-4" />
+          {l.ward}
+          {l.areaName ? `, ${l.areaName}` : ""}
+          {l.landmark && l.landmark.trim().toLowerCase() !== l.areaName?.trim().toLowerCase() ? ` · ${l.landmark}` : ""}
+        </p>
         <PriceLine l={l} />
         <ListingMeta l={l} />
         {agent && <p className="text-xs text-muted-foreground">{agent.name} · {t("Agent ID")}: <span className="font-semibold text-foreground">{agent.code}</span></p>}

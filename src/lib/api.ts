@@ -8,7 +8,7 @@ import type { Agent, Category, Deal, Listing, ListingStatus } from "./data";
 import { useSyncExternalStore } from "react";
 
 export const API_BASE_URL =
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
+  (typeof import.meta !== "undefined" && import.meta.env?.["VITE_API_URL"]) ||
   "http://localhost:8000/api";
 
 export function resolveMediaUrl(url: string | null | undefined): string {
@@ -76,7 +76,7 @@ export function getAuthUser(): AuthUser | null {
   } catch {
     authUserSnapshot = null;
   }
-  return authUserSnapshot;
+  return authUserSnapshot ?? null;
 }
 
 export function setAuthUser(user: AuthUser | null) {
@@ -338,13 +338,13 @@ export function transformBackendListing(b: BackendListingDetail | BackendListing
     ...(typeof b.is_verified === "boolean" ? { isVerified: b.is_verified } : {}),
     status: b.status === "draft" ? "draft" : "published",
     availability,
-    rentPeriod,
-    beds: detail?.house_details?.bedrooms ?? undefined,
-    baths: detail?.house_details?.bathrooms ?? undefined,
-    houseType: detail?.house_details?.house_type ?? undefined,
-    shopSize: detail?.shop_details?.size ?? undefined,
-    shopType: detail?.shop_details?.location_type ?? undefined,
-    plotText: detail?.land_details?.plot_description ?? undefined,
+    ...(rentPeriod ? { rentPeriod } : {}),
+    ...(detail?.house_details?.bedrooms != null ? { beds: detail.house_details.bedrooms } : {}),
+    ...(detail?.house_details?.bathrooms != null ? { baths: detail.house_details.bathrooms } : {}),
+    ...(detail?.house_details?.house_type != null ? { houseType: detail.house_details.house_type } : {}),
+    ...(detail?.shop_details?.size != null ? { shopSize: detail.shop_details.size } : {}),
+    ...(detail?.shop_details?.location_type != null ? { shopType: detail.shop_details.location_type } : {}),
+    ...(detail?.land_details?.plot_description != null ? { plotText: detail.land_details.plot_description } : {}),
     ownerAuthorized: detail?.owner_authorization_confirmed ?? b.status !== "draft",
     createdAt: b.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
   };
@@ -356,7 +356,7 @@ export function transformBackendAgent(b: BackendAgentProfile): Agent {
     code: b.agent_id,
     name: b.name,
     phone: b.phone,
-    email: b.email || undefined,
+    ...(b.email ? { email: b.email } : {}),
     ward: b.home_ward_name,
     status: b.status,
     joined: b.added_date?.slice(0, 10) || new Date().toISOString().slice(0, 10),
@@ -530,7 +530,7 @@ export const api = {
         status: res.status,
         mustChangePin: res.must_change_pin,
         username: res.username,
-        email: res.email,
+        ...(res.email ? { email: res.email } : {}),
       });
       return res;
     },

@@ -13,6 +13,8 @@ import { publicContact } from "@/lib/agentContact";
 import { AssociationContact } from "@/components/rf/AssociationContact";
 import { useT } from "@/lib/i18n";
 import { api, getToken, transformBackendListing } from "@/lib/api";
+import { bichiGoogleMapsUrl, formatLocationLabel } from "@/lib/maps";
+import { getActiveAgentSession } from "@/lib/portal";
 
 export const Route = createFileRoute("/property/$id")({
   head: () => ({
@@ -30,7 +32,9 @@ export const Route = createFileRoute("/property/$id")({
 
 function PropertyPage() {
   const { id } = Route.useParams();
-  const { listings, agents, session } = useStore();
+  const { listings, agents } = useStore();
+  useAuthUser();
+  const agentSessionId = getActiveAgentSession()?.agent.id ?? null;
   const ready = useStoreReady();
   const router = useRouter();
   const t = useT();
@@ -48,7 +52,7 @@ function PropertyPage() {
     api.public
       .getListing(id)
       .catch(async (err) => {
-        if (getToken() && session) {
+        if (getToken() && agentSessionId) {
           return api.agent.getListing(id);
         }
         throw err;
@@ -86,12 +90,11 @@ function PropertyPage() {
     return () => {
       active = false;
     };
-  }, [id, local?.id, local?.description, session]);
+  }, [id, local?.id, local?.description, agentSessionId]);
 
   const l = remote || local;
   const [img, setImg] = useState(0);
   const adminState = useAdmin();
-  useAuthUser();
   const { association } = adminState;
 
   if (!l && (!ready || loadingRemote))
@@ -99,7 +102,7 @@ function PropertyPage() {
   const agent = (l ? agents.find((a) => a.id === l.agentId) : undefined) || remoteAgent;
   const hidden = l && (l.status !== "published" || l.availability === "taken");
   const contact = publicContact(agent, remoteAssoc || association);
-  const view = listingView(l, { agentId: session, isAdmin: !!currentAdmin() });
+  const view = listingView(l, { agentId: agentSessionId, isAdmin: !!currentAdmin() });
   if (view === "unavailable")
     return (
       <Page>
@@ -125,6 +128,8 @@ function PropertyPage() {
     ...(l.category === "land" ? ([[t("Size"), landSize(l) || "-"]] as [string, string][]) : []),
   ];
   const waText = encodeURIComponent(`${t("Hello, I saw this property on BichiFind:")} ${l.title} (${l.ward})`);
+  const locationLabel = formatLocationLabel(l);
+  const mapUrl = bichiGoogleMapsUrl(l);
 
   return (
     <Page>
@@ -154,7 +159,7 @@ function PropertyPage() {
                 <Tag tone={l.deal === "sale" ? "blue" : "green"}>{t(DEAL_LABEL[l.deal])}</Tag>
               </div>
               <h1 className="mt-2 text-2xl font-extrabold md:text-3xl">{l.title}</h1>
-              <p className="mt-1 flex items-center gap-1 text-muted-foreground"><MapPin className="h-4 w-4" />{l.landmark}, {l.areaName ? `${l.areaName}, ` : ""}{l.ward}, Bichi LGA</p>
+              <p className="mt-1 flex items-center gap-1 text-muted-foreground"><MapPin className="h-4 w-4" />{locationLabel}, Bichi LGA</p>
             </div>
             <SaveButton id={l.id} className="h-11 w-11" />
           </div>
@@ -176,14 +181,14 @@ function PropertyPage() {
 
           <h2 className="mt-6 text-lg font-bold">{t("Location")}</h2>
           <a
-            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${l.landmark}, ${l.ward}, Bichi, Kano State, Nigeria`)}`}
+            href={mapUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="card-base mt-2 grid h-40 place-items-center bg-primary-soft text-center text-sm text-accent-foreground transition-colors hover:bg-primary-soft/80"
           >
             <div>
               <MapPin className="mx-auto h-8 w-8" />
-              <p className="mt-1 font-semibold">{l.landmark}, {l.ward}</p>
+              <p className="mt-1 font-semibold">{locationLabel}</p>
               <p className="mt-1 text-xs font-medium underline">Open in Google Maps</p>
             </div>
           </a>

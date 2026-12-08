@@ -69,7 +69,7 @@ function AgentsPage() {
         phone: f.phone.trim(),
         agent_id: code,
         home_ward: matchedWard.id,
-        email: f.email.trim() || undefined,
+        ...(f.email.trim() ? { email: f.email.trim() } : {}),
       });
       const list = await api.admin.getAgents().catch(() => null);
       if (Array.isArray(list)) actions.setAgents(list.map(transformBackendAgent));

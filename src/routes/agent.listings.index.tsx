@@ -20,7 +20,7 @@ const AVAIL: Record<NonNullable<Listing["availability"]>, string> = {
 };
 
 function MyListings() {
-  const { listings } = useStore();
+  const { listings, agents } = useStore();
   const guard = useGuardedAction();
   const me = getActiveAgentSession()?.agent.id;
   const [loading, setLoading] = useState(() => Boolean(getToken()));
@@ -65,7 +65,7 @@ function MyListings() {
   const remove = (l: Listing) => {
     const id = guard();
     if (!id || l.agentId !== id) return;
-    const agent = agents.find((a) => a.id === id);
+    const agent = agents.find((a) => a.id === id) ?? getActiveAgentSession()?.agent;
     removeWithUndo(l, agent ? `${agent.name} (${agent.code})` : id);
   };
 

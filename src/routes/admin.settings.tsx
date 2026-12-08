@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AError, AField, OnceBox, PwInput, Section, SuperOnly, useMe } from "@/components/rf/admin-ui";
 import {
+  emptyAdmin,
   getAdmin,
   setAdmin,
   useAdmin,
@@ -142,7 +143,7 @@ function SettingsPage() {
     }
   };
 
-  const displayedUnusedCodes = unusedCodesCount !== null ? unusedCodesCount : s.recovery.length;
+  const displayedUnusedCodes = unusedCodesCount ?? 0;
 
   return (
     <>
@@ -219,7 +220,7 @@ function SettingsPage() {
             if (pendingLiveLogout) {
               setPendingLiveLogout(false);
               setToken(null);
-              setAdmin({ ...getAdmin(), session: null });
+              setAdmin(emptyAdmin());
               toast.success("Super Admin role handed over");
             }
           }}

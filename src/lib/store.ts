@@ -218,7 +218,7 @@ export const actions = {
       api.public.recordEnquiry({
         listing: numId,
         contact_method: channel,
-        seeker_fingerprint: typeof window !== "undefined" ? window.navigator.userAgent : undefined,
+        ...(typeof window !== "undefined" ? { seeker_fingerprint: window.navigator.userAgent } : {}),
       }).catch(() => {
         /* silent fallback in demo mode or offline */
       });
