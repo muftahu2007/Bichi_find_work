@@ -4,13 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmAction } from "@/components/rf/Shell";
 import { AError, AField, Section, useMe } from "@/components/rf/admin-ui";
-import {
-  assignArea,
-  getAdmin,
-  setAdmin,
-  useAdmin,
-  type Ward,
-} from "@/lib/admin";
+import { assignArea, getAdmin, setAdmin, useAdmin, type Ward } from "@/lib/admin";
 import { clearPublicLocationsCache } from "@/lib/locations";
 import { actions } from "@/lib/store";
 import { api, getToken } from "@/lib/api";
@@ -50,7 +44,8 @@ function WardsPage() {
       setErr(null);
       setName("");
       toast.success("Ward added");
-    } catch (apiErr: any) {
+    } catch (raw_apiErr: unknown) {
+      const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
       setErr(apiErr?.message || "Could not add ward");
     }
   };
@@ -58,8 +53,15 @@ function WardsPage() {
   return (
     <Section title="Wards & areas">
       <form onSubmit={add} className="card-base mb-4 flex flex-wrap items-end gap-3 p-4">
-        <AField label="New ward" hint='Duplicates are refused even with different capitals or hyphens ("Sabon Gari" = "Sabon-Gari").'>
-          <input className="input-base w-64" value={name} onChange={(e) => setName(e.target.value)} />
+        <AField
+          label="New ward"
+          hint='Duplicates are refused even with different capitals or hyphens ("Sabon Gari" = "Sabon-Gari").'
+        >
+          <input
+            className="input-base w-64"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
         </AField>
         <button className="btn-primary text-sm">
           <Plus className="h-4 w-4" /> Add ward
@@ -89,7 +91,8 @@ function WardCard({ w }: { w: Ward }) {
       setErr(null);
       setEditing(false);
       toast.success("Ward renamed");
-    } catch (apiErr: any) {
+    } catch (raw_apiErr: unknown) {
+      const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
       setErr(apiErr?.message || "Could not rename ward");
     }
   };
@@ -99,7 +102,8 @@ function WardCard({ w }: { w: Ward }) {
       await api.admin.updateWard(Number(w.id), { is_active: active });
       await syncBackendWards();
       toast.success(active ? "Ward reactivated" : "Ward deactivated");
-    } catch (apiErr: any) {
+    } catch (raw_apiErr: unknown) {
+      const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
       toast.error(apiErr?.message || "Could not update ward");
     }
   };
@@ -112,7 +116,8 @@ function WardCard({ w }: { w: Ward }) {
       setErr(null);
       setAreaName("");
       toast.success("Area added");
-    } catch (apiErr: any) {
+    } catch (raw_apiErr: unknown) {
+      const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
       setErr(apiErr?.message || "Could not add area");
     }
   };
@@ -124,7 +129,8 @@ function WardCard({ w }: { w: Ward }) {
       actions.renamePlace("area", current, newName.trim(), w.name);
       setErr(null);
       toast.success("Area renamed");
-    } catch (apiErr: any) {
+    } catch (raw_apiErr: unknown) {
+      const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
       setErr(apiErr?.message || "Could not rename area");
     }
   };
@@ -134,7 +140,8 @@ function WardCard({ w }: { w: Ward }) {
       await api.admin.updateArea(Number(areaId), { is_active: active });
       await syncBackendWards();
       toast.success(active ? "Area reactivated" : "Area deactivated");
-    } catch (apiErr: any) {
+    } catch (raw_apiErr: unknown) {
+      const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
       toast.error(apiErr?.message || "Could not update area");
     }
   };
@@ -144,7 +151,11 @@ function WardCard({ w }: { w: Ward }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         {editing ? (
           <form onSubmit={rename} className="flex items-center gap-2">
-            <input className="input-base w-56" value={name} onChange={(e) => setName(e.target.value)} />
+            <input
+              className="input-base w-56"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
             <button className="btn-primary text-xs">Save</button>
             <button
               type="button"
@@ -166,7 +177,9 @@ function WardCard({ w }: { w: Ward }) {
                 Deactivated
               </span>
             )}
-            <span className="ml-2 text-sm font-normal text-muted-foreground">{w.areas.length} areas</span>
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              {w.areas.length} areas
+            </span>
           </p>
         )}
         {!editing && (
@@ -198,7 +211,13 @@ function WardCard({ w }: { w: Ward }) {
       <AError error={err} />
       <ul className="mt-3 space-y-1.5">
         {w.areas.map((a) => (
-          <AreaRow key={a.id} name={a.name} active={a.active} onRename={(n) => renameAreaOf(a.id, a.name, n)} onToggle={() => toggleArea(a.id, !a.active)} />
+          <AreaRow
+            key={a.id}
+            name={a.name}
+            active={a.active}
+            onRename={(n) => renameAreaOf(a.id, a.name, n)}
+            onToggle={() => toggleArea(a.id, !a.active)}
+          />
         ))}
         {w.areas.length === 0 && <li className="text-sm text-muted-foreground">No areas yet.</li>}
       </ul>
@@ -233,7 +252,11 @@ function AreaRow({
   if (editing)
     return (
       <li className="flex items-center gap-2">
-        <input className="input-base w-56 text-sm" value={value} onChange={(e) => setValue(e.target.value)} />
+        <input
+          className="input-base w-56 text-sm"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
         <button
           className="btn-primary text-xs"
           onClick={(e) => {
@@ -244,7 +267,14 @@ function AreaRow({
         >
           Save
         </button>
-        <button type="button" className="btn-outline text-xs" onClick={() => { setEditing(false); setValue(name); }}>
+        <button
+          type="button"
+          className="btn-outline text-xs"
+          onClick={() => {
+            setEditing(false);
+            setValue(name);
+          }}
+        >
           <X className="h-3.5 w-3.5" />
         </button>
       </li>
@@ -252,7 +282,11 @@ function AreaRow({
   return (
     <li className="flex flex-wrap items-center gap-2 text-sm">
       <span className={active ? "" : "text-muted-foreground line-through"}>{name}</span>
-      {!active && <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">Deactivated</span>}
+      {!active && (
+        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">
+          Deactivated
+        </span>
+      )}
       <button
         type="button"
         className="flex items-center gap-1 text-xs font-semibold text-primary"
@@ -263,7 +297,11 @@ function AreaRow({
       >
         <Pencil className="h-3 w-3" /> Rename
       </button>
-      <button type="button" className="flex items-center gap-1 text-xs font-semibold text-primary" onClick={onToggle}>
+      <button
+        type="button"
+        className="flex items-center gap-1 text-xs font-semibold text-primary"
+        onClick={onToggle}
+      >
         <RotateCcw className="h-3 w-3" /> {active ? "Deactivate" : "Reactivate"}
       </button>
     </li>
@@ -290,9 +328,12 @@ function UnassignedBox() {
   return (
     <div className="card-base mb-4 border-warning p-4">
       <p className="font-bold">
-        Unassigned areas <span className="ml-2 text-sm font-normal text-muted-foreground">{list.length} areas</span>
+        Unassigned areas{" "}
+        <span className="ml-2 text-sm font-normal text-muted-foreground">{list.length} areas</span>
       </p>
-      <p className="mt-1 text-sm text-muted-foreground">Pick a ward for each area. An area cannot be chosen on a listing until it has a ward.</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Pick a ward for each area. An area cannot be chosen on a listing until it has a ward.
+      </p>
       <AError error={err} />
       <ul className="mt-3 space-y-2">
         {list.map((a) => (
@@ -306,10 +347,17 @@ function UnassignedBox() {
             >
               <option value="">Select ward…</option>
               {s.wards.map((w) => (
-                <option key={w.id} value={w.id}>{w.name}</option>
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
               ))}
             </select>
-            <button type="button" className="btn-outline text-xs" disabled={!pick[a.id]} onClick={() => assign(a.id)}>
+            <button
+              type="button"
+              className="btn-outline text-xs"
+              disabled={!pick[a.id]}
+              onClick={() => assign(a.id)}
+            >
               Assign
             </button>
           </li>

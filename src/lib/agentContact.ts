@@ -18,16 +18,26 @@ export interface PublicContact {
 }
 
 /** Calculated from the agent's current status every time it is shown. */
-export function publicContact(agent: Agent | undefined, association: { call: string; whatsapp: string } | null | undefined): PublicContact {
+export function publicContact(
+  agent: Agent | undefined,
+  association: { call: string; whatsapp: string } | null | undefined,
+): PublicContact {
   if (!agent) return { verified: false, agentDigits: null, managed: false, association: null };
   if (agent.status === "suspended") {
     return {
       verified: false,
       agentDigits: null,
       managed: true,
-      association: association ? { call: normalizePhone(association.call), whatsapp: normalizePhone(association.whatsapp) } : null,
+      association: association
+        ? { call: normalizePhone(association.call), whatsapp: normalizePhone(association.whatsapp) }
+        : null,
     };
   }
   // SRS FR-10 / FR-45: the badge follows the agent's current status, never a stored flag.
-  return { verified: agent.status === "active", agentDigits: normalizePhone(agent.phone), managed: false, association: null };
+  return {
+    verified: agent.status === "active",
+    agentDigits: normalizePhone(agent.phone),
+    managed: false,
+    association: null,
+  };
 }

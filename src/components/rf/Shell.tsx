@@ -1,5 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { Heart, Home, MessageSquare, Search, Briefcase, ShieldCheck, Languages } from "lucide-react";
+import {
+  Heart,
+  Home,
+  MessageSquare,
+  Search,
+  Briefcase,
+  ShieldCheck,
+  Languages,
+} from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { useT } from "@/lib/i18n";
 import { actions, useStore } from "@/lib/store";
@@ -35,7 +43,11 @@ export function LanguageSwitch() {
     document.documentElement.lang = lang;
   }, [lang]);
   return (
-    <div role="group" aria-label="Language / Harshe" className="flex items-center rounded-md border bg-card p-0.5 text-xs font-semibold">
+    <div
+      role="group"
+      aria-label="Language / Harshe"
+      className="flex items-center rounded-md border bg-card p-0.5 text-xs font-semibold"
+    >
       <Languages className="mx-1 h-4 w-4 text-muted-foreground" />
       {(["en", "ha"] as const).map((l) => (
         <button
@@ -43,7 +55,11 @@ export function LanguageSwitch() {
           type="button"
           aria-pressed={lang === l}
           onClick={() => actions.setLang(l)}
-          className={lang === l ? "rounded bg-primary px-2 py-1 text-primary-foreground" : "rounded px-2 py-1 text-muted-foreground"}
+          className={
+            lang === l
+              ? "rounded bg-primary px-2 py-1 text-primary-foreground"
+              : "rounded px-2 py-1 text-muted-foreground"
+          }
         >
           {l === "en" ? "EN" : "HA"}
         </button>
@@ -52,8 +68,11 @@ export function LanguageSwitch() {
   );
 }
 
-const navCls = "rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground";
-const navActive = { className: "rounded-md px-3 py-2 text-sm font-semibold bg-primary-soft text-primary" };
+const navCls =
+  "rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground";
+const navActive = {
+  className: "rounded-md px-3 py-2 text-sm font-semibold bg-primary-soft text-primary",
+};
 
 export function Header() {
   const t = useT();
@@ -62,11 +81,21 @@ export function Header() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3">
         <Logo />
         <nav className="hidden items-center gap-1 md:flex">
-          <Link to="/search" className={navCls} activeProps={navActive}>{t("Search")}</Link>
-          <Link to="/saved" className={navCls} activeProps={navActive}>{t("Saved")}</Link>
-          <Link to="/enquiries" className={navCls} activeProps={navActive}>{t("My Enquiries")}</Link>
-          <Link to="/verify" className={navCls} activeProps={navActive}>{t("Check agent")}</Link>
-          <span className="ml-2"><LanguageSwitch /></span>
+          <Link to="/search" className={navCls} activeProps={navActive}>
+            {t("Search")}
+          </Link>
+          <Link to="/saved" className={navCls} activeProps={navActive}>
+            {t("Saved")}
+          </Link>
+          <Link to="/enquiries" className={navCls} activeProps={navActive}>
+            {t("My Enquiries")}
+          </Link>
+          <Link to="/verify" className={navCls} activeProps={navActive}>
+            {t("Check agent")}
+          </Link>
+          <span className="ml-2">
+            <LanguageSwitch />
+          </span>
         </nav>
         <div className="flex items-center gap-1 md:hidden">
           <LanguageSwitch />
@@ -94,7 +123,10 @@ export function BottomNav() {
             to={to}
             activeOptions={{ exact: true }}
             className="flex flex-col items-center gap-1 py-2.5 text-[11px] text-muted-foreground"
-            activeProps={{ className: "flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold text-primary" }}
+            activeProps={{
+              className:
+                "flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold text-primary",
+            }}
           >
             <Icon className="h-5 w-5" />
             {t(label)}
@@ -109,7 +141,17 @@ export function Page({ children }: { children: ReactNode }) {
   return <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 md:pb-12">{children}</main>;
 }
 
-export function EmptyState({ icon: Icon, title, text, action }: { icon: typeof Home; title: string; text: string; action?: ReactNode }) {
+export function EmptyState({
+  icon: Icon,
+  title,
+  text,
+  action,
+}: {
+  icon: typeof Home;
+  title: string;
+  text: string;
+  action?: ReactNode;
+}) {
   return (
     <div className="card-base flex flex-col items-center px-6 py-14 text-center">
       <span className="grid h-14 w-14 place-items-center rounded-full bg-primary-soft text-primary">

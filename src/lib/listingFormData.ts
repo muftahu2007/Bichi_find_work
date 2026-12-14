@@ -22,7 +22,7 @@ export function buildListingFormData(
   l: Listing,
   wardId: number,
   areaId: number,
-  options?: { isPatch?: boolean }
+  options?: { isPatch?: boolean },
 ): FormData {
   const fd = new FormData();
   fd.append("category", l.category);
@@ -30,7 +30,7 @@ export function buildListingFormData(
   fd.append("price", String(l.price));
   fd.append(
     "price_period",
-    l.deal === "rent" ? (l.rentPeriod === "month" ? "per_month" : "per_annum") : "outright_sale"
+    l.deal === "rent" ? (l.rentPeriod === "month" ? "per_month" : "per_annum") : "outright_sale",
   );
   fd.append("ward", String(wardId));
   fd.append("area", String(areaId));
@@ -64,10 +64,6 @@ export function buildListingFormData(
 
   if (options?.isPatch) {
     fd.append("keep_photo_urls", JSON.stringify(keepUrls));
-  } else {
-    for (const url of keepUrls) {
-      fd.append("photo_urls", url);
-    }
   }
 
   return fd;

@@ -10,9 +10,11 @@ const HA: Record<string, string> = {
   "View property": "Duba kadarar",
   "Clear history": "Share tarihi",
   "Clear your contact history?": "A share tarihin tuntuɓarka?",
-  "This removes the list from this phone. Agents are not affected.": "Wannan zai cire jerin daga wannan wayar. Ba zai shafi wakilai ba.",
+  "This removes the list from this phone. Agents are not affected.":
+    "Wannan zai cire jerin daga wannan wayar. Ba zai shafi wakilai ba.",
   "No enquiries yet": "Babu tambaya tukuna",
-  "Properties you call or WhatsApp from this phone will appear here.": "Kadarorin da ka kira ko ka yi wa WhatsApp daga wannan wayar za su bayyana a nan.",
+  "Properties you call or WhatsApp from this phone will appear here.":
+    "Kadarorin da ka kira ko ka yi wa WhatsApp daga wannan wayar za su bayyana a nan.",
   Called: "An kira",
   "WhatsApp message": "Saƙon WhatsApp",
   "Contacted association": "An tuntuɓi ƙungiya",
@@ -38,7 +40,8 @@ const HA: Record<string, string> = {
   Land: "Fili",
   "Plot size": "Girman fili",
   "e.g. 1 plot, 50 × 100 feet": "misali 1 fili, ƙafa 50 × 100",
-  "Write it the way you would tell a buyer, for example: Half plot, 2 plots, 50 × 50 each, 1 acre.": "Rubuta shi yadda za ka faɗa wa mai saye, misali: Rabin fili, filaye 2, 50 × 50 kowanne, eka 1.",
+  "Write it the way you would tell a buyer, for example: Half plot, 2 plots, 50 × 50 each, 1 acre.":
+    "Rubuta shi yadda za ka faɗa wa mai saye, misali: Rabin fili, filaye 2, 50 × 50 kowanne, eka 1.",
   "Enter the plot size.": "Shigar da girman fili.",
   "Plot size can be at most 100 characters.": "Girman fili bai wuce haruffa 100 ba.",
   "For Rent": "Na haya",
@@ -56,11 +59,14 @@ const HA: Record<string, string> = {
   "Not specified": "Ba a bayyana ba",
   "No size given": "Ba a bayar da girma ba",
   "Check an agent": "Duba wakili",
-  "Enter the agent's ID (for example RF-001) or their phone number.": "Shigar da lambar shaidar wakili (misali RF-001) ko lambar wayarsa.",
+  "Enter the agent's ID (for example RF-001) or their phone number.":
+    "Shigar da lambar shaidar wakili (misali RF-001) ko lambar wayarsa.",
   "Agent ID or phone number": "Lambar wakili ko lambar waya",
   Check: "Duba",
-  "We could not verify this agent. Please be careful and contact the Association Office.": "Ba mu iya tabbatar da wannan wakili ba. Don Allah a yi hankali kuma a tuntuɓi ofishin ƙungiya.",
-  "This agent is currently suspended, contact the admin.": "An dakatar da wannan wakili a yanzu, a tuntuɓi mai gudanarwa.",
+  "We could not verify this agent. Please be careful and contact the Association Office.":
+    "Ba mu iya tabbatar da wannan wakili ba. Don Allah a yi hankali kuma a tuntuɓi ofishin ƙungiya.",
+  "This agent is currently suspended, contact the admin.":
+    "An dakatar da wannan wakili a yanzu, a tuntuɓi mai gudanarwa.",
   "Verified Agent": "Wakili tabbatacce",
   Ward: "Mazaba",
   "Bichi Agents Association": "Ƙungiyar wakilai ta Bichi",
@@ -83,5 +89,7 @@ export function translate(lang: Lang, s: string) {
 export function useT() {
   const { lang } = useStore();
   return (s: string, vars?: Record<string, string | number>) =>
-    translate(lang, s).replace(/\{(\w+)\}/g, (m, k: string) => (vars && k in vars ? String(vars[k]) : m));
+    translate(lang, s).replace(/\{(\w+)\}/g, (m, k: string) =>
+      vars && k in vars ? String(vars[k]) : m,
+    );
 }

@@ -7,9 +7,15 @@
 import type { Agent, Category, Deal, Listing, ListingStatus } from "./data";
 import { useSyncExternalStore } from "react";
 
-export const API_BASE_URL =
-  (typeof import.meta !== "undefined" && import.meta.env?.["VITE_API_URL"]) ||
-  "http://localhost:8000/api";
+const _envApiUrl =
+  typeof import.meta !== "undefined" ? import.meta.env?.["VITE_API_URL"] : undefined;
+const _isProd = typeof import.meta !== "undefined" ? Boolean(import.meta.env?.PROD) : false;
+
+if (_isProd && !_envApiUrl) {
+  throw new Error("VITE_API_URL must be set in production builds.");
+}
+
+export const API_BASE_URL = _envApiUrl || "http://localhost:8000/api";
 
 export function resolveMediaUrl(url: string | null | undefined): string {
   if (!url) return "";
@@ -100,7 +106,8 @@ export interface ApiError {
 }
 
 function friendlyHttpError(status: number): string {
-  if (status === 400) return "Request could not be processed. Please check your details and try again.";
+  if (status === 400)
+    return "Request could not be processed. Please check your details and try again.";
   if (status === 401) return "Invalid credentials. Please check and try again.";
   if (status === 403) return "You do not have permission to perform this action.";
   if (status === 404) return "The requested item could not be found.";
@@ -120,17 +127,25 @@ function extractErrorMessage(status: number, data: unknown, isJson: boolean): st
       if (Array.isArray(val) && typeof val[0] === "string" && val[0].trim()) return val[0];
     }
   }
-  if (isJson && typeof data === "string" && data.trim() && data.length < 200 && !/<[a-z][\s\S]*>/i.test(data)) {
+  if (
+    isJson &&
+    typeof data === "string" &&
+    data.trim() &&
+    data.length < 200 &&
+    !/<[a-z][\s\S]*>/i.test(data)
+  ) {
     return data.trim();
   }
   return friendlyHttpError(status);
 }
 
-async function request<T>(
+const REQUEST_TIMEOUT_MS = 20_000;
+
+async function requestWithMeta<T>(
   endpoint: string,
   options: RequestInit = {},
-  isMultipart = false
-): Promise<T> {
+  isMultipart = false,
+): Promise<{ data: T; headers: Headers }> {
   const url = `${API_BASE_URL.replace(/\/$/, "")}/${endpoint.replace(/^\//, "")}`;
   const headers: Record<string, string> = {
     ...((options.headers as Record<string, string>) || {}),
@@ -145,25 +160,34 @@ async function request<T>(
     headers["Authorization"] = `Token ${token}`;
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
   let res: Response;
   try {
     res = await fetch(url, {
       ...options,
       headers,
+      signal: options.signal ?? controller.signal,
     });
-  } catch {
+  } catch (error) {
+    const isAbort = error instanceof Error && error.name === "AbortError";
     const err: ApiError = {
       status: 0,
-      message: "Unable to reach the server. Please check your connection and try again.",
+      message: isAbort
+        ? "The request timed out. Please check your connection and try again."
+        : "Unable to reach the server. Please check your connection and try again.",
     };
     throw err;
+  } finally {
+    clearTimeout(timer);
   }
 
   if (res.status === 204) {
-    return {} as T;
+    return { data: {} as T, headers: res.headers };
   }
 
-  let data: any;
+  let data: unknown;
   const contentType = res.headers.get("content-type") || "";
   const isJson = contentType.includes("application/json");
   if (isJson) {
@@ -176,18 +200,33 @@ async function request<T>(
     data = await res.text();
   }
 
+  if (res.status === 401) {
+    setToken(null);
+  }
+
   if (!res.ok) {
     const message = extractErrorMessage(res.status, data, isJson);
+    const obj =
+      typeof data === "object" && data !== null ? (data as Record<string, unknown>) : undefined;
     const err: ApiError = {
       status: res.status,
       message,
-      detail: typeof data === "object" ? data?.detail : undefined,
-      fieldErrors: typeof data === "object" && data !== null ? data : undefined,
+      ...(typeof obj?.["detail"] === "string" ? { detail: obj["detail"] as string } : {}),
+      ...(obj ? { fieldErrors: obj as Record<string, string[]> } : {}),
     };
     throw err;
   }
 
-  return data as T;
+  return { data: data as T, headers: res.headers };
+}
+
+async function request<T>(
+  endpoint: string,
+  options: RequestInit = {},
+  isMultipart = false,
+): Promise<T> {
+  const { data } = await requestWithMeta<T>(endpoint, options, isMultipart);
+  return data;
 }
 
 // ── Backend DTO Interfaces ───────────────────────────────────────────────────
@@ -341,10 +380,16 @@ export function transformBackendListing(b: BackendListingDetail | BackendListing
     ...(rentPeriod ? { rentPeriod } : {}),
     ...(detail?.house_details?.bedrooms != null ? { beds: detail.house_details.bedrooms } : {}),
     ...(detail?.house_details?.bathrooms != null ? { baths: detail.house_details.bathrooms } : {}),
-    ...(detail?.house_details?.house_type != null ? { houseType: detail.house_details.house_type } : {}),
+    ...(detail?.house_details?.house_type != null
+      ? { houseType: detail.house_details.house_type }
+      : {}),
     ...(detail?.shop_details?.size != null ? { shopSize: detail.shop_details.size } : {}),
-    ...(detail?.shop_details?.location_type != null ? { shopType: detail.shop_details.location_type } : {}),
-    ...(detail?.land_details?.plot_description != null ? { plotText: detail.land_details.plot_description } : {}),
+    ...(detail?.shop_details?.location_type != null
+      ? { shopType: detail.shop_details.location_type }
+      : {}),
+    ...(detail?.land_details?.plot_description != null
+      ? { plotText: detail.land_details.plot_description }
+      : {}),
     ownerAuthorized: detail?.owner_authorization_confirmed ?? b.status !== "draft",
     createdAt: b.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
   };
@@ -370,16 +415,24 @@ export const api = {
   // ── Public Surface ──────────────────────────────────────────────────────────
   public: {
     async getListings(params?: {
-      category?: string;
-      listing_type?: string;
-      ward?: string | number;
-      area?: string | number;
-      min_price?: number;
-      max_price?: number;
-      bedrooms?: number;
-      price_period?: string;
-      sort?: string;
-    }): Promise<BackendListingList[]> {
+      category?: string | undefined;
+      listing_type?: string | undefined;
+      ward?: string | number | undefined;
+      area?: string | number | undefined;
+      min_price?: number | undefined;
+      max_price?: number | undefined;
+      bedrooms?: number | undefined;
+      price_period?: string | undefined;
+      keyword?: string | undefined;
+      sort?: string | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    }): Promise<{
+      items: BackendListingList[];
+      totalCount: number;
+      totalPages: number;
+      page: number;
+    }> {
       const q = new URLSearchParams();
       if (params) {
         Object.entries(params).forEach(([k, v]) => {
@@ -389,7 +442,19 @@ export const api = {
         });
       }
       const qs = q.toString();
-      return request<BackendListingList[]>(`public/listings/${qs ? `?${qs}` : ""}`);
+      const { data, headers } = await requestWithMeta<BackendListingList[]>(
+        `public/listings/${qs ? `?${qs}` : ""}`,
+      );
+      const totalCount = parseInt(headers.get("X-Total-Count") || "", 10);
+      const totalPages = parseInt(headers.get("X-Total-Pages") || "", 10);
+      const page = parseInt(headers.get("X-Page") || "", 10);
+      const items = Array.isArray(data) ? data : [];
+      return {
+        items,
+        totalCount: Number.isFinite(totalCount) ? totalCount : items.length,
+        totalPages: Number.isFinite(totalPages) && totalPages > 0 ? totalPages : 1,
+        page: Number.isFinite(page) && page > 0 ? page : (params?.page ?? 1),
+      };
     },
 
     async getListing(id: string | number): Promise<BackendListingDetail> {
@@ -630,7 +695,7 @@ export const api = {
       return request<BackendListingDetail>(`agent/listings/${id}/`);
     },
 
-    async createListing(data: FormData | Record<string, any>): Promise<BackendListingDetail> {
+    async createListing(data: FormData | Record<string, unknown>): Promise<BackendListingDetail> {
       const isFormData = typeof FormData !== "undefined" && data instanceof FormData;
       return request<BackendListingDetail>(
         "agent/listings/",
@@ -638,13 +703,13 @@ export const api = {
           method: "POST",
           body: isFormData ? data : JSON.stringify(data),
         },
-        isFormData
+        isFormData,
       );
     },
 
     async updateListing(
       id: number | string,
-      data: FormData | Partial<BackendListingDetail> | Record<string, any>
+      data: FormData | Partial<BackendListingDetail> | Record<string, unknown>,
     ): Promise<BackendListingDetail> {
       const isFormData = typeof FormData !== "undefined" && data instanceof FormData;
       return request<BackendListingDetail>(
@@ -653,7 +718,7 @@ export const api = {
           method: "PATCH",
           body: isFormData ? data : JSON.stringify(data),
         },
-        isFormData
+        isFormData,
       );
     },
 
@@ -709,7 +774,7 @@ export const api = {
 
     async updateAgent(
       id: number | string,
-      payload: { name?: string; home_ward?: number; email?: string | null }
+      payload: { name?: string; home_ward?: number; email?: string | null },
     ): Promise<BackendAgentProfile> {
       return request<BackendAgentProfile>(`admin/agents/${id}/`, {
         method: "PATCH",
@@ -767,7 +832,10 @@ export const api = {
       });
     },
 
-    async updateWard(id: number, payload: { name?: string; is_active?: boolean }): Promise<BackendWard> {
+    async updateWard(
+      id: number,
+      payload: { name?: string; is_active?: boolean },
+    ): Promise<BackendWard> {
       return request<BackendWard>(`admin/locations/wards/${id}/`, {
         method: "PATCH",
         body: JSON.stringify(payload),
@@ -785,7 +853,10 @@ export const api = {
       });
     },
 
-    async updateArea(id: number, payload: { name?: string; is_active?: boolean }): Promise<BackendArea> {
+    async updateArea(
+      id: number,
+      payload: { name?: string; is_active?: boolean },
+    ): Promise<BackendArea> {
       return request<BackendArea>(`admin/locations/areas/${id}/`, {
         method: "PATCH",
         body: JSON.stringify(payload),
@@ -879,7 +950,7 @@ export const api = {
 
     async getRecoveryCodesStatus() {
       return request<{ unused_recovery_codes_count: number }>(
-        "admin/superadmin/recovery-codes-status/"
+        "admin/superadmin/recovery-codes-status/",
       );
     },
   },

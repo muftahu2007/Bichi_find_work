@@ -1,20 +1,26 @@
 from pathlib import Path
 import os
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# C2 FIX: No hardcoded fallback — must be set as an environment variable in production.
-# For local dev only, generate one with: python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'rentfind-local-dev-only-not-for-production-replace-me')
+# Defaults to False (safe-by-default). Set DJANGO_DEBUG=True for local dev only.
+DEBUG = os.environ.get('DJANGO_DEBUG', 'False') == 'True'
 
-# C1 FIX: Reads from environment variable. Set DJANGO_DEBUG=False in production.
-DEBUG = os.environ.get('DJANGO_DEBUG', 'True') == 'True'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', '')
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = 'django-insecure-rentfind-local-dev-only-not-for-production'
+    else:
+        raise ImproperlyConfigured(
+            'DJANGO_SECRET_KEY environment variable must be set when DJANGO_DEBUG is False.'
+        )
 
-# C1 FIX: Restrict to explicit domains in production via ALLOWED_HOSTS env var.
+# Restrict to explicit domains in production via ALLOWED_HOSTS env var.
 # Example: ALLOWED_HOSTS=rentfind.example.com,www.rentfind.example.com
 _allowed = os.environ.get('ALLOWED_HOSTS', '')
-ALLOWED_HOSTS = _allowed.split(',') if _allowed else (['*'] if DEBUG else [])
+ALLOWED_HOSTS = [h.strip() for h in _allowed.split(',') if h.strip()] if _allowed else (['*'] if DEBUG else [])
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -80,8 +86,11 @@ AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
         'OPTIONS': {
-            'min_length': 8,
+            'min_length': 10,
         }
+    },
+    {
+        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
     },
 ]
 
@@ -131,7 +140,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+        'rentfind.authentication.ExpiringTokenAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
@@ -139,11 +148,28 @@ REST_FRAMEWORK = {
         'rentfind.permissions.IsFirstLoginCompleted',
         'rest_framework.permissions.AllowAny',
     ],
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.AnonRateThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '60/min',
+        'auth': '10/min',
+    },
 }
 
-# C3 FIX: Removed MD5PasswordHasher block entirely.
-# MD5 is cryptographically broken. Django's default PBKDF2 is always used now.
-# The old `if DEBUG: PASSWORD_HASHERS = [MD5...]` block was insecure and has been deleted.
+# Production security hardening when DEBUG is False
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r'^api/health/$']
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    PASSWORD_HASHERS = [
+        'django.contrib.auth.hashers.Argon2PasswordHasher',
+        'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    ]
 
 # M1 FIX: Email backend reads from environment.
 # In production set EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
@@ -157,34 +183,50 @@ EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
 EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True') == 'True'
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+DEFAULT_FROM_EMAIL = os.environ.get('ADMIN_EMAIL_FROM', EMAIL_HOST_USER or 'noreply@rentfind.ng')
+
+# Frontend URL used to build password reset links
+ADMIN_PORTAL_URL = os.environ.get('ADMIN_PORTAL_URL', 'http://localhost:5173').rstrip('/')
 
 # RentFind Deployment Surface configuration: 'all', 'public', 'agent', 'admin' (FR-01, Section 6)
 DEPLOYMENT_SURFACE = os.environ.get('DEPLOYMENT_SURFACE', 'all')
+ALLOW_SURFACE_HEADER = os.environ.get('ALLOW_SURFACE_HEADER', 'False') == 'True'
 
-# Redis Cache Configuration (Production-Ready via django-redis)
-# Supports local, Docker, and Cloud Redis URLs (e.g. redis://127.0.0.1:6379/1 or redis://user:pass@host:port/0)
-REDIS_URL = os.environ.get('REDIS_URL', 'redis://127.0.0.1:6379/1')
+# Shared cache requirement:
+# DRF throttling / rate limiting and cross-worker cache invalidation REQUIRE a shared
+# Redis cache in production. Set REDIS_URL (e.g. redis://user:pass@host:port/0) in production.
+# Without REDIS_URL, LocMemCache is used (suitable only for single-process local dev/tests).
+REDIS_URL = os.environ.get('REDIS_URL', '')
 
-CACHES = {
-    'default': {
-        'BACKEND': 'django_redis.cache.RedisCache',
-        'LOCATION': REDIS_URL,
-        'OPTIONS': {
-            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
-            'CONNECTION_POOL_KWARGS': {'max_connections': 100, 'protocol': 2},
-            'IGNORE_EXCEPTIONS': True,  # Gracefully fall back to database if Redis is temporarily unreachable
-        },
-        'KEY_PREFIX': 'rentfind',
-        'TIMEOUT': 300,
+if REDIS_URL:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django_redis.cache.RedisCache',
+            'LOCATION': REDIS_URL,
+            'OPTIONS': {
+                'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+                'CONNECTION_POOL_KWARGS': {'max_connections': 100, 'protocol': 2},
+                'IGNORE_EXCEPTIONS': True,
+            },
+            'KEY_PREFIX': 'rentfind',
+            'TIMEOUT': 300,
+        }
     }
-}
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'KEY_PREFIX': 'rentfind',
+            'TIMEOUT': 300,
+        }
+    }
 
 # C4 FIX: Never allow all CORS origins in production — restrict to known frontend domains.
 # Set CORS_ALLOWED_ORIGINS=https://yourfrontend.com in production environment variables.
 CORS_ALLOW_ALL_ORIGINS = False
 _cors_origins = os.environ.get('CORS_ALLOWED_ORIGINS', '')
 CORS_ALLOWED_ORIGINS = (
-    _cors_origins.split(',')
+    [o.strip() for o in _cors_origins.split(',') if o.strip()]
     if _cors_origins
     else [
         'http://localhost:5173',   # Vite dev server
@@ -193,3 +235,38 @@ CORS_ALLOWED_ORIGINS = (
     ]
 )
 CORS_ALLOW_CREDENTIALS = True
+CORS_EXPOSE_HEADERS = ['X-Total-Count', 'X-Page', 'X-Page-Size', 'X-Total-Pages']
+
+# Console-only logging (no file handler)
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '{levelname} {asctime} {module} {process:d} {thread:d} {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'verbose',
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': 'WARNING',
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'rentfind': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}

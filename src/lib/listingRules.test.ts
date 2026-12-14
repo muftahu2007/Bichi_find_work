@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { LISTINGS, type Listing } from "./data";
-import { finalizeExpired, isPublic, listingView, startRemoval, undoRemoval, UNDO_WINDOW_MS } from "./listingRules";
+import {
+  finalizeExpired,
+  isPublic,
+  listingView,
+  startRemoval,
+  undoRemoval,
+  UNDO_WINDOW_MS,
+} from "./listingRules";
 
 const base = { ...LISTINGS[0], status: "published", availability: "available" } as Listing;
 const taken = { ...base, availability: "taken" } as Listing;
@@ -29,7 +36,11 @@ describe("taken (Rented/Sold) rule", () => {
 });
 
 describe("removal undo window", () => {
-  const s0 = { listings: [base, { ...taken, id: "x2" }, { ...base, id: "x3" }], pendingRemovals: [], saved: ["x2"] };
+  const s0 = {
+    listings: [base, { ...taken, id: "x2" }, { ...base, id: "x3" }],
+    pendingRemovals: [],
+    saved: ["x2"],
+  };
   const t0 = 1_000_000;
 
   it("window is 10 seconds", () => expect(UNDO_WINDOW_MS).toBe(10_000));

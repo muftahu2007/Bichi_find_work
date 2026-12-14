@@ -3,15 +3,22 @@ from datetime import timedelta
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import Count
-from django.core.files.base import ContentFile
-from django.core.cache import cache
+from PIL import Image, UnidentifiedImageError
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 
 from .base_views import BaseRentFindAPIView
 from .permissions import IsAgent
-from .constants import UNDO_WINDOW_SECONDS
+from .constants import (
+    UNDO_WINDOW_SECONDS,
+    MIN_PHOTOS,
+    MAX_PHOTOS,
+    MAX_PHOTO_SIZE_BYTES,
+    ALLOWED_IMAGE_FORMATS,
+    MAX_TITLE_LENGTH,
+)
+from .utils import as_int, as_str, as_bool
 from .models import (
     Listing, HouseDetails, ShopDetails, LandDetails,
     Photo, Ward, Area, Enquiry, AuditLog, log_audit
@@ -21,6 +28,23 @@ from .serializers import (
     AgentProfileSerializer,
     EnquirySerializer
 )
+
+
+def _validate_photo_upload(photo_file) -> tuple[bool, str]:
+    """Validate uploaded photo size, real image content, and allowed format."""
+    if getattr(photo_file, 'size', 0) > MAX_PHOTO_SIZE_BYTES:
+        return False, 'Each photo must be 8 MB or smaller.'
+    try:
+        photo_file.seek(0)
+        with Image.open(photo_file) as img:
+            fmt = (img.format or '').upper()
+            img.verify()
+        photo_file.seek(0)
+    except (UnidentifiedImageError, OSError, ValueError):
+        return False, 'Uploaded file must be a valid image (JPEG, PNG, or WEBP).'
+    if fmt not in ALLOWED_IMAGE_FORMATS:
+        return False, 'Only JPEG, PNG, and WEBP images are allowed.'
+    return True, ''
 
 
 class AgentProfileView(BaseRentFindAPIView):
@@ -41,11 +65,16 @@ class AgentListingListCreateView(BaseRentFindAPIView):
     permission_classes = [IsAuthenticated, IsAgent]
 
     def get(self, request):
-        # Exclude listings marked as removing beyond the undo window
-        cutoff = timezone.now() - timedelta(seconds=UNDO_WINDOW_SECONDS)
-        Listing.objects.filter(status='removing', marked_for_deletion_at__lt=cutoff).delete()
-
-        qs = Listing.objects.filter(agent=request.user).exclude(status='removing').order_by('-created_at')
+        qs = (
+            Listing.objects.filter(agent=request.user)
+            .exclude(status='removing')
+            .select_related(
+                'ward', 'area', 'agent', 'agent__agent_profile',
+                'house_details', 'shop_details', 'land_details',
+            )
+            .prefetch_related('photos')
+            .order_by('-created_at')
+        )
         serializer = PublicListingDetailSerializer(qs, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -54,24 +83,21 @@ class AgentListingListCreateView(BaseRentFindAPIView):
         data = request.data
 
         # 1. Category validation
-        category = data.get('category')
+        category = as_str(data.get('category'))
         if category not in ['shop', 'house', 'land']:
             return Response({'detail': 'Category must be shop, house, or land.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # 2. Listing type validation
-        listing_type = data.get('listing_type')
+        listing_type = as_str(data.get('listing_type'))
         if listing_type not in ['rent', 'sale']:
             return Response({'detail': 'Listing type must be rent or sale.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # 3. Price & Price period validation (FR-52)
-        try:
-            price = int(data.get('price'))
-            if price <= 0:
-                raise ValueError()
-        except (TypeError, ValueError):
+        price = as_int(data.get('price'))
+        if price is None or price <= 0:
             return Response({'detail': 'Price must be a whole number greater than 0.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        price_period = data.get('price_period')
+        price_period = as_str(data.get('price_period'))
         if listing_type == 'rent':
             if price_period not in ['per_annum', 'per_month']:
                 return Response({'detail': 'Rent listings allow only per_annum or per_month price period.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -80,10 +106,10 @@ class AgentListingListCreateView(BaseRentFindAPIView):
                 return Response({'detail': 'Sale listings allow only outright_sale price period.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # 4. Ward and Area validation (FR-50)
-        ward_id = data.get('ward')
-        area_id = data.get('area')
-        ward = Ward.objects.filter(id=ward_id, is_active=True).first()
-        area = Area.objects.filter(id=area_id, is_active=True).first()
+        ward_id = as_int(data.get('ward'))
+        area_id = as_int(data.get('area'))
+        ward = Ward.objects.filter(id=ward_id, is_active=True).first() if ward_id is not None else None
+        area = Area.objects.filter(id=area_id, is_active=True).first() if area_id is not None else None
 
         if not ward or not area:
             return Response({'detail': 'Valid ward and area are required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -91,27 +117,46 @@ class AgentListingListCreateView(BaseRentFindAPIView):
         if area.ward_id != ward.id:
             return Response({'detail': 'Selected area does not belong to the chosen ward.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # 5. Owner authorization tick (FR-13)
-        owner_auth = str(data.get('owner_authorization_confirmed', '')).lower() in ['true', '1']
-        is_draft = str(data.get('status', '')).lower() == 'draft'
+        # 5. Owner authorization tick & draft flag (FR-13)
+        owner_auth = as_bool(data.get('owner_authorization_confirmed'), False)
+        is_draft = as_str(data.get('status')).lower() == 'draft'
 
         if not is_draft and not owner_auth:
             return Response({'detail': 'Owner authorization confirmation is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # 6. Photo count validation: 1 to 10 photos (FR-14)
-        uploaded_photos = request.FILES.getlist('photos')
-        photo_urls = data.get('photo_urls', [])
-        if isinstance(photo_urls, str):
-            photo_urls = [photo_urls] if photo_urls.strip() else []
-        elif not isinstance(photo_urls, list):
-            photo_urls = list(photo_urls)
-        total_photos = len(uploaded_photos) + len(photo_urls)
-
+        # 6. Title & description validation
+        title = as_str(data.get('title'))
+        description = as_str(data.get('description'))
+        if len(title) > MAX_TITLE_LENGTH:
+            return Response({'detail': f'Title must be {MAX_TITLE_LENGTH} characters or fewer.'}, status=status.HTTP_400_BAD_REQUEST)
         if not is_draft:
-            if total_photos < 1:
-                return Response({'detail': 'Add at least 1 photo.'}, status=status.HTTP_400_BAD_REQUEST)
-            if total_photos > 10:
-                return Response({'detail': 'You can add up to 10 photos.'}, status=status.HTTP_400_BAD_REQUEST)
+            if not title:
+                return Response({'detail': 'Title is required to publish a listing.'}, status=status.HTTP_400_BAD_REQUEST)
+            if not description:
+                return Response({'detail': 'Description is required to publish a listing.'}, status=status.HTTP_400_BAD_REQUEST)
+        elif not title:
+            title = f"{category.capitalize()} in {area.name}"
+
+        # 7. Photo count & file validation (FR-14)
+        uploaded_photos = request.FILES.getlist('photos')
+        total_photos = len(uploaded_photos)
+
+        if total_photos > MAX_PHOTOS:
+            return Response({'detail': f'You can add up to {MAX_PHOTOS} photos.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not is_draft and total_photos < MIN_PHOTOS:
+            return Response({'detail': f'Add at least {MIN_PHOTOS} photo.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        for photo_file in uploaded_photos:
+            ok, err_msg = _validate_photo_upload(photo_file)
+            if not ok:
+                return Response({'detail': err_msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        bedrooms = as_int(data.get('bedrooms')) if data.get('bedrooms') not in (None, '') else None
+        bathrooms = as_int(data.get('bathrooms')) if data.get('bathrooms') not in (None, '') else None
+        if data.get('bedrooms') not in (None, '') and bedrooms is None:
+            return Response({'detail': 'Bedrooms must be a whole number.'}, status=status.HTTP_400_BAD_REQUEST)
+        if data.get('bathrooms') not in (None, '') and bathrooms is None:
+            return Response({'detail': 'Bathrooms must be a whole number.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # Create Listing atomically
         with transaction.atomic():
@@ -119,8 +164,8 @@ class AgentListingListCreateView(BaseRentFindAPIView):
                 agent=user,
                 category=category,
                 listing_type=listing_type,
-                title=data.get('title', f"{category.capitalize()} in {area.name}"),
-                description=data.get('description', ''),
+                title=title,
+                description=description,
                 price=price,
                 price_period=price_period,
                 ward=ward,
@@ -134,32 +179,28 @@ class AgentListingListCreateView(BaseRentFindAPIView):
             if category == 'house':
                 HouseDetails.objects.create(
                     listing=listing,
-                    house_type=data.get('house_type', 'Not specified') or 'Not specified',
-                    bedrooms=int(data.get('bedrooms')) if data.get('bedrooms') else None,
-                    bathrooms=int(data.get('bathrooms')) if data.get('bathrooms') else None,
-                    furnished=str(data.get('furnished', '')).lower() in ['true', '1']
+                    house_type=as_str(data.get('house_type'))[:100] or 'Not specified',
+                    bedrooms=bedrooms,
+                    bathrooms=bathrooms,
+                    furnished=as_bool(data.get('furnished'), False)
                 )
             elif category == 'shop':
                 ShopDetails.objects.create(
                     listing=listing,
-                    size=data.get('size', 'Not specified') or 'Not specified',
-                    frontage=data.get('frontage', ''),
-                    location_type=data.get('location_type', '')
+                    size=as_str(data.get('size'))[:100] or 'Not specified',
+                    frontage=as_str(data.get('frontage'))[:100],
+                    location_type=as_str(data.get('location_type'))[:100]
                 )
             elif category == 'land':
                 LandDetails.objects.create(
                     listing=listing,
-                    plot_description=data.get('plot_description', 'One plot'),
-                    access_description=data.get('access_description', '')
+                    plot_description=as_str(data.get('plot_description'))[:255] or 'One plot',
+                    access_description=as_str(data.get('access_description'))[:255]
                 )
 
             # Save uploaded photos
             for idx, photo_file in enumerate(uploaded_photos):
                 Photo.objects.create(listing=listing, file=photo_file, order=idx)
-
-            # Or handle mock/stub files if provided as urls
-            for idx, purl in enumerate(photo_urls):
-                Photo.objects.create(listing=listing, file=ContentFile(b"stub image content", name=f"photo_{idx}.jpg"), order=len(uploaded_photos) + idx)
 
         serializer = PublicListingDetailSerializer(listing)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -183,34 +224,33 @@ class AgentListingDetailUpdateDeleteView(BaseRentFindAPIView):
 
         data = request.data
 
-        new_category = data.get('category', listing.category)
+        new_category = as_str(data.get('category', listing.category))
         if new_category not in ['shop', 'house', 'land']:
             return Response({'detail': 'Category must be shop, house, or land.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        new_type = data.get('listing_type', listing.listing_type)
+        new_type = as_str(data.get('listing_type', listing.listing_type))
         if new_type not in ['rent', 'sale']:
             return Response({'detail': 'Listing type must be rent or sale.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        new_period = data.get('price_period', listing.price_period)
+        new_period = as_str(data.get('price_period', listing.price_period))
         if new_type == 'rent' and new_period not in ['per_annum', 'per_month']:
             return Response({'detail': 'Rent listings allow only per_annum or per_month price period.'}, status=status.HTTP_400_BAD_REQUEST)
         if new_type == 'sale' and new_period != 'outright_sale':
             return Response({'detail': 'Sale listings allow only outright_sale price period.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if 'price' in data:
-            try:
-                price = int(data['price'])
-                if price <= 0:
-                    raise ValueError()
-                listing.price = price
-            except (TypeError, ValueError):
+            price = as_int(data['price'])
+            if price is None or price <= 0:
                 return Response({'detail': 'Price must be a whole number greater than 0.'}, status=status.HTTP_400_BAD_REQUEST)
+            listing.price = price
 
         ward_id = data.get('ward')
         area_id = data.get('area')
         if ward_id is not None or area_id is not None:
-            ward = Ward.objects.filter(id=ward_id or listing.ward_id, is_active=True).first()
-            area = Area.objects.filter(id=area_id or listing.area_id, is_active=True).first()
+            parsed_ward_id = as_int(ward_id) if ward_id is not None else listing.ward_id
+            parsed_area_id = as_int(area_id) if area_id is not None else listing.area_id
+            ward = Ward.objects.filter(id=parsed_ward_id, is_active=True).first() if parsed_ward_id is not None else None
+            area = Area.objects.filter(id=parsed_area_id, is_active=True).first() if parsed_area_id is not None else None
             if not ward or not area:
                 return Response({'detail': 'Valid ward and area are required.'}, status=status.HTTP_400_BAD_REQUEST)
             if area.ward_id != ward.id:
@@ -222,16 +262,24 @@ class AgentListingDetailUpdateDeleteView(BaseRentFindAPIView):
         was_owner_auth = listing.owner_authorization_confirmed
 
         if 'owner_authorization_confirmed' in data:
-            listing.owner_authorization_confirmed = str(data.get('owner_authorization_confirmed', '')).lower() in ['true', '1']
+            listing.owner_authorization_confirmed = as_bool(data.get('owner_authorization_confirmed'), False)
 
-        new_status = data.get('status', listing.status)
+        new_status = as_str(data.get('status', listing.status))
         if new_status not in ['available', 'under_offer', 'rented_sold', 'draft']:
             return Response({'detail': 'Invalid listing status.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if 'title' in data:
-            listing.title = data['title']
+            listing.title = as_str(data['title'])
         if 'description' in data:
-            listing.description = data['description']
+            listing.description = as_str(data['description'])
+
+        if len(listing.title) > MAX_TITLE_LENGTH:
+            return Response({'detail': f'Title must be {MAX_TITLE_LENGTH} characters or fewer.'}, status=status.HTTP_400_BAD_REQUEST)
+        if new_status != 'draft':
+            if not listing.title.strip():
+                return Response({'detail': 'Title is required for non-draft listings.'}, status=status.HTTP_400_BAD_REQUEST)
+            if not listing.description.strip():
+                return Response({'detail': 'Description is required for non-draft listings.'}, status=status.HTTP_400_BAD_REQUEST)
 
         listing.category = new_category
         listing.listing_type = new_type
@@ -244,7 +292,8 @@ class AgentListingDetailUpdateDeleteView(BaseRentFindAPIView):
         if keep_photo_urls_raw is not None:
             if isinstance(keep_photo_urls_raw, str):
                 try:
-                    keep_urls = json.loads(keep_photo_urls_raw)
+                    parsed_keep = json.loads(keep_photo_urls_raw)
+                    keep_urls = parsed_keep if isinstance(parsed_keep, list) else []
                 except Exception:
                     keep_urls = [keep_photo_urls_raw] if keep_photo_urls_raw.strip() else []
             elif isinstance(keep_photo_urls_raw, list):
@@ -254,7 +303,7 @@ class AgentListingDetailUpdateDeleteView(BaseRentFindAPIView):
         if keep_urls is not None:
             kept_photos = [
                 p for p in existing_photos
-                if p.file and any(u == p.file.url or u.endswith(p.file.url) for u in keep_urls)
+                if p.file and any(isinstance(u, str) and (u == p.file.url or u.endswith(p.file.url)) for u in keep_urls)
             ]
         else:
             kept_photos = existing_photos
@@ -270,10 +319,21 @@ class AgentListingDetailUpdateDeleteView(BaseRentFindAPIView):
             listing.owner_authorization_recorded_at = timezone.now()
 
         total_photos = len(kept_photos) + len(uploaded_photos)
-        if is_publishing and total_photos < 1:
-            return Response({'detail': 'Add at least 1 photo.'}, status=status.HTTP_400_BAD_REQUEST)
-        if total_photos > 10:
-            return Response({'detail': 'You can add up to 10 photos.'}, status=status.HTTP_400_BAD_REQUEST)
+        if is_publishing and total_photos < MIN_PHOTOS:
+            return Response({'detail': f'Add at least {MIN_PHOTOS} photo.'}, status=status.HTTP_400_BAD_REQUEST)
+        if total_photos > MAX_PHOTOS:
+            return Response({'detail': f'You can add up to {MAX_PHOTOS} photos.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        for photo_file in uploaded_photos:
+            ok, err_msg = _validate_photo_upload(photo_file)
+            if not ok:
+                return Response({'detail': err_msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        if new_category == 'house':
+            if 'bedrooms' in data and data['bedrooms'] not in (None, '') and as_int(data['bedrooms']) is None:
+                return Response({'detail': 'Bedrooms must be a whole number.'}, status=status.HTTP_400_BAD_REQUEST)
+            if 'bathrooms' in data and data['bathrooms'] not in (None, '') and as_int(data['bathrooms']) is None:
+                return Response({'detail': 'Bathrooms must be a whole number.'}, status=status.HTTP_400_BAD_REQUEST)
 
         with transaction.atomic():
             listing.save()
@@ -283,33 +343,36 @@ class AgentListingDetailUpdateDeleteView(BaseRentFindAPIView):
                 LandDetails.objects.filter(listing=listing).delete()
                 hd, _ = HouseDetails.objects.get_or_create(listing=listing)
                 if 'house_type' in data:
-                    hd.house_type = data.get('house_type') or 'Not specified'
+                    hd.house_type = as_str(data.get('house_type'))[:100] or 'Not specified'
                 if 'bedrooms' in data:
-                    hd.bedrooms = int(data['bedrooms']) if data['bedrooms'] else None
+                    hd.bedrooms = as_int(data['bedrooms']) if data['bedrooms'] not in (None, '') else None
                 if 'bathrooms' in data:
-                    hd.bathrooms = int(data['bathrooms']) if data['bathrooms'] else None
+                    hd.bathrooms = as_int(data['bathrooms']) if data['bathrooms'] not in (None, '') else None
                 if 'furnished' in data:
-                    hd.furnished = str(data.get('furnished', '')).lower() in ['true', '1']
+                    hd.furnished = as_bool(data.get('furnished'), False)
                 hd.save()
             elif new_category == 'shop':
                 HouseDetails.objects.filter(listing=listing).delete()
                 LandDetails.objects.filter(listing=listing).delete()
                 sd, _ = ShopDetails.objects.get_or_create(listing=listing)
                 if 'size' in data:
-                    sd.size = data.get('size') or 'Not specified'
+                    sd.size = as_str(data.get('size'))[:100] or 'Not specified'
                 if 'frontage' in data:
-                    sd.frontage = data.get('frontage', '')
+                    sd.frontage = as_str(data.get('frontage'))[:100]
                 if 'location_type' in data:
-                    sd.location_type = data.get('location_type', '')
+                    sd.location_type = as_str(data.get('location_type'))[:100]
                 sd.save()
             elif new_category == 'land':
                 HouseDetails.objects.filter(listing=listing).delete()
                 ShopDetails.objects.filter(listing=listing).delete()
-                ld, _ = LandDetails.objects.get_or_create(listing=listing, defaults={'plot_description': data.get('plot_description', 'One plot')})
+                ld, _ = LandDetails.objects.get_or_create(
+                    listing=listing,
+                    defaults={'plot_description': as_str(data.get('plot_description'))[:255] or 'One plot'}
+                )
                 if 'plot_description' in data:
-                    ld.plot_description = data.get('plot_description') or 'One plot'
+                    ld.plot_description = as_str(data.get('plot_description'))[:255] or 'One plot'
                 if 'access_description' in data:
-                    ld.access_description = data.get('access_description', '')
+                    ld.access_description = as_str(data.get('access_description'))[:255]
                 ld.save()
 
             if keep_urls is not None:
@@ -324,9 +387,6 @@ class AgentListingDetailUpdateDeleteView(BaseRentFindAPIView):
             for idx, photo_file in enumerate(uploaded_photos):
                 Photo.objects.create(listing=listing, file=photo_file, order=base_order + idx)
 
-        cache.delete(f'rentfind:public_listing_detail_{pk}')
-        if hasattr(cache, 'delete_pattern'):
-            cache.delete_pattern('rentfind:public_listings_*')
         serializer = PublicListingDetailSerializer(listing)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -340,14 +400,17 @@ class AgentListingDetailUpdateDeleteView(BaseRentFindAPIView):
         if not listing:
             return Response({'detail': 'Listing not found.'}, status=status.HTTP_404_NOT_FOUND)
 
+        if listing.status == 'removing':
+            return Response({
+                'detail': 'Listing removed. You can Undo this action for 10 seconds.',
+                'undo_available': True,
+                'listing_id': listing.id
+            }, status=status.HTTP_200_OK)
+
         listing.previous_status = listing.status
         listing.status = 'removing'
         listing.marked_for_deletion_at = timezone.now()
         listing.save()
-        # M4 FIX: Invalidate public caches so removed listing disappears immediately
-        cache.delete(f'rentfind:public_listing_detail_{pk}')
-        if hasattr(cache, 'delete_pattern'):
-            cache.delete_pattern('rentfind:public_listings_*')
 
         return Response({
             'detail': 'Listing removed. You can Undo this action for 10 seconds.',
@@ -376,7 +439,8 @@ class AgentListingUndoRemoveView(BaseRentFindAPIView):
             return Response({'detail': 'Undo window expired. Listing deleted.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # Restore
-        listing.status = listing.previous_status or 'available'
+        prev = listing.previous_status
+        listing.status = prev if prev and prev != 'removing' else 'draft'
         listing.previous_status = None
         listing.marked_for_deletion_at = None
         listing.save()

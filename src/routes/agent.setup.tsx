@@ -1,7 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { B, ErrorBox, QuestionSelect, SecretInput, useGuardedAction } from "@/components/rf/portal-ui";
+import {
+  B,
+  ErrorBox,
+  QuestionSelect,
+  SecretInput,
+  useGuardedAction,
+} from "@/components/rf/portal-ui";
 import { answerError, newPinError, type Bi } from "@/lib/portal";
 import { api, getAuthUser, setAuthUser } from "@/lib/api";
 
@@ -46,19 +52,39 @@ function Setup() {
       if (user) setAuthUser({ ...user, mustChangePin: false });
       toast.success("Setup complete / An gama saiti");
       navigate({ to: "/agent/listings" });
-    } catch (apiErr: any) {
-      setError({ en: apiErr.message || "Setup failed", ha: apiErr.message || "Saiti bai yi nasara ba" });
+    } catch (raw_apiErr: unknown) {
+      const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
+      setError({
+        en: apiErr.message || "Setup failed",
+        ha: apiErr.message || "Saiti bai yi nasara ba",
+      });
     }
   };
 
   return (
     <div className="mx-auto max-w-md">
-      <h1 className="text-2xl font-extrabold"><B t={{ en: "Set up your account", ha: "Saita asusunka" }} /></h1>
-      <p className="mt-1 text-sm text-muted-foreground">Step {step} of 2 / Mataki {step} cikin 2</p>
+      <h1 className="text-2xl font-extrabold">
+        <B t={{ en: "Set up your account", ha: "Saita asusunka" }} />
+      </h1>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Step {step} of 2 / Mataki {step} cikin 2
+      </p>
       {step === 1 ? (
         <form onSubmit={next} className="card-base mt-4 space-y-4 p-5">
-          <SecretInput id="np" pin label={{ en: "New 6-digit PIN", ha: "Sabon PIN mai lambobi 6" }} value={pin} onChange={setPin} />
-          <SecretInput id="np2" pin label={{ en: "Type the new PIN again", ha: "Sake rubuta sabon PIN" }} value={pin2} onChange={setPin2} />
+          <SecretInput
+            id="np"
+            pin
+            label={{ en: "New 6-digit PIN", ha: "Sabon PIN mai lambobi 6" }}
+            value={pin}
+            onChange={setPin}
+          />
+          <SecretInput
+            id="np2"
+            pin
+            label={{ en: "Type the new PIN again", ha: "Sake rubuta sabon PIN" }}
+            value={pin2}
+            onChange={setPin2}
+          />
           <ErrorBox error={error} />
           <button className="btn-primary w-full">Next / Gaba</button>
         </form>
@@ -66,10 +92,24 @@ function Setup() {
         <form onSubmit={finish} className="card-base mt-4 space-y-4 p-5">
           <QuestionSelect id="sq" value={q} onChange={setQ} />
           <SecretInput id="a1" label={{ en: "Answer", ha: "Amsa" }} value={a1} onChange={setA1} />
-          <SecretInput id="a2" label={{ en: "Type the answer again", ha: "Sake rubuta amsar" }} value={a2} onChange={setA2} />
+          <SecretInput
+            id="a2"
+            label={{ en: "Type the answer again", ha: "Sake rubuta amsar" }}
+            value={a2}
+            onChange={setA2}
+          />
           <ErrorBox error={error} />
           <div className="flex gap-2">
-            <button type="button" className="btn-outline flex-1" onClick={() => { setError(null); setStep(1); }}>Back / Baya</button>
+            <button
+              type="button"
+              className="btn-outline flex-1"
+              onClick={() => {
+                setError(null);
+                setStep(1);
+              }}
+            >
+              Back / Baya
+            </button>
             <button className="btn-primary flex-1">Finish / Gama</button>
           </div>
         </form>

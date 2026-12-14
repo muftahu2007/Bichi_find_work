@@ -13,7 +13,12 @@ class SurfaceIsolationMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        surface = request.headers.get('X-Surface', getattr(settings, 'DEPLOYMENT_SURFACE', 'all')).lower()
+        default_surface = getattr(settings, 'DEPLOYMENT_SURFACE', 'all')
+        allow_header = getattr(settings, 'DEBUG', False) or getattr(settings, 'ALLOW_SURFACE_HEADER', False)
+        if allow_header:
+            surface = request.headers.get('X-Surface', default_surface).lower()
+        else:
+            surface = default_surface.lower()
         path = request.path
 
         if surface == 'public':

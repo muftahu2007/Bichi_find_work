@@ -28,16 +28,22 @@ function AgentsPage() {
 
   useEffect(() => {
     if (!getToken()) return;
-    api.admin.getAgents().then((list) => {
-      if (Array.isArray(list)) {
-        actions.setAgents(list.map(transformBackendAgent));
-      }
-    }).catch(() => {});
-    api.admin.getListings().then((list) => {
-      if (Array.isArray(list)) {
-        actions.setAllListings(list.map(transformBackendListing));
-      }
-    }).catch(() => {});
+    api.admin
+      .getAgents()
+      .then((list) => {
+        if (Array.isArray(list)) {
+          actions.setAgents(list.map(transformBackendAgent));
+        }
+      })
+      .catch(() => {});
+    api.admin
+      .getListings()
+      .then((list) => {
+        if (Array.isArray(list)) {
+          actions.setAllListings(list.map(transformBackendListing));
+        }
+      })
+      .catch(() => {});
     Promise.all([api.admin.getWards(), api.admin.getAreas()])
       .then(([wards, areas]) => {
         const mapped = wards.map((w) => ({
@@ -60,9 +66,12 @@ function AgentsPage() {
 
     try {
       const wards = await api.admin.getWards();
-      const matchedWard = wards.find((w) => w.name.toLowerCase() === f.ward.toLowerCase()) || wards[0];
+      const matchedWard =
+        wards.find((w) => w.name.toLowerCase() === f.ward.toLowerCase()) || wards[0];
       if (!matchedWard) {
-        return setErr("No wards found on the server. Add a ward in Wards & areas (or run seed_locations) first.");
+        return setErr(
+          "No wards found on the server. Add a ward in Wards & areas (or run seed_locations) first.",
+        );
       }
       const res = await api.admin.createAgent({
         name: f.name.trim(),
@@ -78,42 +87,54 @@ function AgentsPage() {
         setOnce({ title: `Temporary PIN for ${f.name.trim()}`, values: [res.temporary_pin] });
       }
       setShowForm(false);
-    } catch (backendErr: any) {
+    } catch (raw_backendErr: unknown) {
+      const backendErr = (raw_backendErr ?? {}) as {
+        status?: number;
+        message?: string;
+        detail?: string;
+      };
       setErr(backendErr.message || "Could not create agent on the server.");
     }
   };
 
-  const save = (id: string, before: Agent) => async (f: AgentInput, setErr: (e: string | null) => void) => {
-    const err = agentFormError(st.agents, f, id, s.admins);
-    if (err) return setErr(err);
-    try {
-      const wards = await api.admin.getWards().catch(() => []);
-      const matchedWard = wards.find((w) => w.name.toLowerCase() === f.ward.toLowerCase());
-      await api.admin.updateAgent(id, {
-        name: f.name.trim(),
-        ...(matchedWard ? { home_ward: matchedWard.id } : {}),
-        email: f.email.trim() || null,
-      });
-      actions.updateAgent(id, {
-        name: f.name.trim(),
-        phone: f.phone.trim(),
-        code: f.code.trim().toUpperCase(),
-        ...(f.email.trim() ? { email: f.email.trim() } : {}),
-        ward: f.ward,
-      });
-      toast.success("Agent updated");
-      setEditing(null);
-      void before;
-    } catch (backendErr: any) {
-      setErr(backendErr.message || "Could not update agent on the server.");
-    }
-  };
+  const save =
+    (id: string, before: Agent) => async (f: AgentInput, setErr: (e: string | null) => void) => {
+      const err = agentFormError(st.agents, f, id, s.admins);
+      if (err) return setErr(err);
+      try {
+        const wards = await api.admin.getWards().catch(() => []);
+        const matchedWard = wards.find((w) => w.name.toLowerCase() === f.ward.toLowerCase());
+        await api.admin.updateAgent(id, {
+          name: f.name.trim(),
+          ...(matchedWard ? { home_ward: matchedWard.id } : {}),
+          email: f.email.trim() || null,
+        });
+        actions.updateAgent(id, {
+          name: f.name.trim(),
+          phone: f.phone.trim(),
+          code: f.code.trim().toUpperCase(),
+          ...(f.email.trim() ? { email: f.email.trim() } : {}),
+          ward: f.ward,
+        });
+        toast.success("Agent updated");
+        setEditing(null);
+        void before;
+      } catch (raw_backendErr: unknown) {
+        const backendErr = (raw_backendErr ?? {}) as {
+          status?: number;
+          message?: string;
+          detail?: string;
+        };
+        setErr(backendErr.message || "Could not update agent on the server.");
+      }
+    };
 
   const issue = async (a: Agent) => {
     try {
       const res = await api.admin.reissueCredential(a.id);
       setOnce({ title: `Temporary PIN for ${a.name}`, values: [res.temporary_pin] });
-    } catch (err: any) {
+    } catch (raw_err: unknown) {
+      const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       toast.error(err.message || "Could not issue temporary PIN");
     }
   };
@@ -124,7 +145,8 @@ function AgentsPage() {
       else await api.admin.reinstateAgent(a.id);
       actions.setAgentStatus(a.id, status);
       toast.success(status === "suspended" ? "Agent suspended" : "Agent reinstated");
-    } catch (err: any) {
+    } catch (raw_err: unknown) {
+      const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       toast.error(err.message || "Could not update agent status");
     }
   };
@@ -134,7 +156,8 @@ function AgentsPage() {
       await api.admin.removeAgent(a.id);
       actions.removeAgent(a.id);
       toast.success("Agent removed");
-    } catch (err: any) {
+    } catch (raw_err: unknown) {
+      const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       toast.error(err.message || "Could not remove agent");
     }
   };
@@ -155,7 +178,13 @@ function AgentsPage() {
           <div className="card-base mb-4">
             <AgentForm
               s={s}
-              initial={{ name: "", phone: "", code: nextCode(st.agents), email: "", ward: choosableWards(s)[0] ?? "" }}
+              initial={{
+                name: "",
+                phone: "",
+                code: nextCode(st.agents),
+                email: "",
+                ward: choosableWards(s)[0] ?? "",
+              }}
               submitLabel="Create agent"
               onSubmit={create}
               onCancel={() => setShowForm(false)}
@@ -168,7 +197,13 @@ function AgentsPage() {
               <div key={a.id} className="card-base mb-3">
                 <AgentForm
                   s={s}
-                  initial={{ name: a.name, phone: a.phone, code: a.code, email: a.email ?? "", ward: a.ward }}
+                  initial={{
+                    name: a.name,
+                    phone: a.phone,
+                    code: a.code,
+                    email: a.email ?? "",
+                    ward: a.ward,
+                  }}
                   submitLabel="Save changes"
                   onSubmit={save(a.id, a)}
                   onCancel={() => setEditing(null)}
@@ -180,11 +215,14 @@ function AgentsPage() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="font-bold">
-                    {a.name} <span className="text-sm font-normal text-muted-foreground">· {a.code}</span>
+                    {a.name}{" "}
+                    <span className="text-sm font-normal text-muted-foreground">· {a.code}</span>
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {a.email ? `${a.email} · ` : ""}{a.ward} · joined {a.joined} ·{" "}
-                    {st.listings.filter((l) => l.agentId === a.id || l.agentId === a.code).length} listings
+                    {a.email ? `${a.email} · ` : ""}
+                    {a.ward} · joined {a.joined} ·{" "}
+                    {st.listings.filter((l) => l.agentId === a.id || l.agentId === a.code).length}{" "}
+                    listings
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -255,7 +293,9 @@ function Badge({ kind, children }: { kind?: "warn" | "bad"; children: React.Reac
       : kind === "warn"
         ? "bg-warning-soft text-warning"
         : "bg-muted text-muted-foreground";
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{children}</span>;
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{children}</span>
+  );
 }
 
 function nextCode(agents: Agent[]) {
@@ -294,19 +334,41 @@ function AgentForm({
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <AField label="Full name">
-          <input className="input-base" value={f.name} onChange={(e) => set({ name: e.target.value })} />
+          <input
+            className="input-base"
+            value={f.name}
+            onChange={(e) => set({ name: e.target.value })}
+          />
         </AField>
         <AField label="Phone number" hint="Required, must be unique.">
-          <input className="input-base" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
+          <input
+            className="input-base"
+            inputMode="tel"
+            value={f.phone}
+            onChange={(e) => set({ phone: e.target.value })}
+          />
         </AField>
         <AField label="Agent ID">
-          <input className="input-base" value={f.code} onChange={(e) => set({ code: e.target.value })} />
+          <input
+            className="input-base"
+            value={f.code}
+            onChange={(e) => set({ code: e.target.value })}
+          />
         </AField>
         <AField label="Email (optional)">
-          <input className="input-base" type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} />
+          <input
+            className="input-base"
+            type="email"
+            value={f.email}
+            onChange={(e) => set({ email: e.target.value })}
+          />
         </AField>
         <AField label="Ward">
-          <select className="input-base" value={f.ward} onChange={(e) => set({ ward: e.target.value })}>
+          <select
+            className="input-base"
+            value={f.ward}
+            onChange={(e) => set({ ward: e.target.value })}
+          >
             {wards.map((w) => (
               <option key={w} value={w}>
                 {w}

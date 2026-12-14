@@ -31,7 +31,8 @@ function PasswordPage() {
       setP1("");
       setP2("");
       toast.success("Password changed");
-    } catch (apiErr: any) {
+    } catch (raw_apiErr: unknown) {
+      const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
       setErr(apiErr.message || "Current password not correct");
     }
   };
@@ -41,7 +42,12 @@ function PasswordPage() {
       <form onSubmit={submit} className="card-base max-w-sm space-y-3 p-4">
         <PwInput label="Current password" value={cur} onChange={setCur} />
         <PwInput label="New password" value={p1} onChange={setP1} autoComplete="new-password" />
-        <PwInput label="New password again" value={p2} onChange={setP2} autoComplete="new-password" />
+        <PwInput
+          label="New password again"
+          value={p2}
+          onChange={setP2}
+          autoComplete="new-password"
+        />
         <p className="text-xs text-muted-foreground">
           At least 8 characters, not common or obvious, and must not contain your username.
         </p>

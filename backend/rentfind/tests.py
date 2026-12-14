@@ -1,9 +1,19 @@
-from django.test import TestCase
+import io
+import tempfile
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from datetime import timedelta
+from PIL import Image
 from rest_framework.test import APIClient
 from rest_framework import status
 from django.core.files.uploadedfile import SimpleUploadedFile
+
+
+def _make_test_image(name="photo.jpg", fmt="JPEG"):
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), color=(120, 150, 180)).save(buf, format=fmt)
+    content_type = "image/jpeg" if fmt == "JPEG" else f"image/{fmt.lower()}"
+    return SimpleUploadedFile(name, buf.getvalue(), content_type=content_type)
 
 from rentfind.models import (
     User, Ward, Area, AgentProfile, Listing, Photo,
@@ -214,6 +224,7 @@ class RentFindBackendTests(TestCase):
     # ---------------------------------------------------------
     # AT-124 to AT-128: Listing validation & categories
     # ---------------------------------------------------------
+    @override_settings(MEDIA_ROOT=tempfile.mkdtemp())
     def test_listing_creation_and_price_period_rules(self):
         hauwa = User.objects.create(
             name="Hauwa",
@@ -232,52 +243,59 @@ class RentFindBackendTests(TestCase):
         res_bad_period = self.client.post('/api/agent/listings/', {
             'category': 'house',
             'listing_type': 'sale',
+            'title': 'Bad period house',
+            'description': 'Test description',
             'price': 5000000,
             'price_period': 'per_annum',
             'ward': self.bichi_ward.id,
             'area': self.area_sabon_gari.id,
             'owner_authorization_confirmed': True,
-            'photo_urls': ['http://example.com/p1.jpg']
-        })
+            'photos': [_make_test_image('bad1.jpg')],
+        }, format='multipart')
         self.assertEqual(res_bad_period.status_code, status.HTTP_400_BAD_REQUEST)
 
         # Rent with outright_sale -> Refused
         res_bad_rent = self.client.post('/api/agent/listings/', {
             'category': 'house',
             'listing_type': 'rent',
+            'title': 'Bad rent house',
+            'description': 'Test description',
             'price': 250000,
             'price_period': 'outright_sale',
             'ward': self.bichi_ward.id,
             'area': self.area_sabon_gari.id,
             'owner_authorization_confirmed': True,
-            'photo_urls': ['http://example.com/p1.jpg']
-        })
+            'photos': [_make_test_image('bad2.jpg')],
+        }, format='multipart')
         self.assertEqual(res_bad_rent.status_code, status.HTTP_400_BAD_REQUEST)
 
         # Missing owner authorization confirmed tick -> Refused (FR-13)
         res_no_auth = self.client.post('/api/agent/listings/', {
             'category': 'house',
             'listing_type': 'rent',
+            'title': 'No auth house',
+            'description': 'Test description',
             'price': 250000,
             'price_period': 'per_annum',
             'ward': self.bichi_ward.id,
             'area': self.area_sabon_gari.id,
             'owner_authorization_confirmed': False,
-            'photo_urls': ['http://example.com/p1.jpg']
-        })
+            'photos': [_make_test_image('bad3.jpg')],
+        }, format='multipart')
         self.assertEqual(res_no_auth.status_code, status.HTTP_400_BAD_REQUEST)
 
         # No photos -> Refused (FR-14)
         res_no_photo = self.client.post('/api/agent/listings/', {
             'category': 'house',
             'listing_type': 'rent',
+            'title': 'No photo house',
+            'description': 'Test description',
             'price': 250000,
             'price_period': 'per_annum',
             'ward': self.bichi_ward.id,
             'area': self.area_sabon_gari.id,
             'owner_authorization_confirmed': True,
-            'photo_urls': []
-        })
+        }, format='multipart')
         self.assertEqual(res_no_photo.status_code, status.HTTP_400_BAD_REQUEST)
 
         # Valid listing creation
@@ -293,10 +311,9 @@ class RentFindBackendTests(TestCase):
             'owner_authorization_confirmed': True,
             'house_type': 'Bungalow',
             'bedrooms': 3,
-            'photo_urls': ['http://example.com/p1.jpg']
-        })
+            'photos': [_make_test_image('p1.jpg')],
+        }, format='multipart')
         self.assertEqual(res_valid.status_code, status.HTTP_201_CREATED)
-        listing_id = res_valid.json()['id']
 
         # Land listing with free text plot description (FR-11)
         res_land = self.client.post('/api/agent/listings/', {
@@ -310,8 +327,8 @@ class RentFindBackendTests(TestCase):
             'area': self.area_sabon_gari.id,
             'owner_authorization_confirmed': True,
             'plot_description': 'two plots, 50 x 50 each',
-            'photo_urls': ['http://example.com/land1.jpg']
-        })
+            'photos': [_make_test_image('land1.jpg')],
+        }, format='multipart')
         self.assertEqual(res_land.status_code, status.HTTP_201_CREATED)
         self.assertEqual(res_land.json()['land_details']['plot_description'], 'two plots, 50 x 50 each')
 
@@ -519,6 +536,7 @@ class RentFindBackendTests(TestCase):
     # ---------------------------------------------------------
     # AT-190 & AT-191: Surface Isolation (Public deployment returns 404 for agent and admin)
     # ---------------------------------------------------------
+    @override_settings(ALLOW_SURFACE_HEADER=True)
     def test_surface_isolation_middleware(self):
         # On public surface
         res_agent = self.client.get('/api/agent/profile/', HTTP_X_SURFACE='public')

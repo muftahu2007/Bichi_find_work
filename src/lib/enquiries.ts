@@ -17,18 +17,24 @@ export function newEnquiry(
 ): AgentEnquiry | null {
   const now = Date.parse(at);
   const duplicate = existing.some(
-    (e) => e.listingId === listingId && e.channel === channel && Number.isFinite(Date.parse(e.at)) && now - Date.parse(e.at) < DEDUPE_MS,
+    (e) =>
+      e.listingId === listingId &&
+      e.channel === channel &&
+      Number.isFinite(Date.parse(e.at)) &&
+      now - Date.parse(e.at) < DEDUPE_MS,
   );
   if (duplicate) return null;
   return { id, listingId, agentId, channel, at };
 }
 
 /** Enquiries for one agent's own listings (association enquiries included), newest first. */
-export function enquiriesForAgent(enquiries: AgentEnquiry[], listings: Pick<Listing, "id" | "agentId">[], agentId: string): AgentEnquiry[] {
+export function enquiriesForAgent(
+  enquiries: AgentEnquiry[],
+  listings: Pick<Listing, "id" | "agentId">[],
+  agentId: string,
+): AgentEnquiry[] {
   const own = new Set(listings.filter((l) => l.agentId === agentId).map((l) => l.id));
-  return enquiries
-    .filter((e) => own.has(e.listingId))
-    .sort((a, b) => b.at.localeCompare(a.at));
+  return enquiries.filter((e) => own.has(e.listingId)).sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** Enquiry count per listing id, for the per-listing summary. */

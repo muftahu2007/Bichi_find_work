@@ -54,11 +54,16 @@ function MyListings() {
     if (!id) return;
     try {
       const backendStatus =
-        availability === "taken" ? "rented_sold" : availability === "under_offer" ? "under_offer" : "available";
+        availability === "taken"
+          ? "rented_sold"
+          : availability === "under_offer"
+            ? "under_offer"
+            : "available";
       const updated = await api.agent.updateListing(l.id, { status: backendStatus });
       actions.upsertListing(transformBackendListing(updated), id);
       toast.success("Updated / An sabunta");
-    } catch (err: any) {
+    } catch (raw_err: unknown) {
+      const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       toast.error(err?.message || "Could not update status");
     }
   };
@@ -72,19 +77,32 @@ function MyListings() {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-extrabold"><B t={{ en: "My listings", ha: "Kadarorina" }} /></h1>
-        <Link to="/agent/listings/new" className="btn-primary"><Plus className="h-4 w-4" /> New listing / Sabo</Link>
+        <h1 className="text-2xl font-extrabold">
+          <B t={{ en: "My listings", ha: "Kadarorina" }} />
+        </h1>
+        <Link to="/agent/listings/new" className="btn-primary">
+          <Plus className="h-4 w-4" /> New listing / Sabo
+        </Link>
       </div>
       {loading && mine.length === 0 ? (
         <p className="text-muted-foreground">Loading… / Ana lodawa…</p>
       ) : mine.length === 0 ? (
-        <EmptyState icon={Plus} title="No listings yet / Babu kadara tukuna" text="Create your first listing. / Ƙirƙiri kadararka ta farko." />
+        <EmptyState
+          icon={Plus}
+          title="No listings yet / Babu kadara tukuna"
+          text="Create your first listing. / Ƙirƙiri kadararka ta farko."
+        />
       ) : (
         <div className="space-y-3">
           {mine.map((l) => (
             <div key={l.id} className="card-base flex flex-wrap items-center gap-4 p-4">
               {l.images[0] ? (
-                <img src={l.images[0]} alt="" loading="lazy" className="h-20 w-28 shrink-0 rounded-lg object-cover" />
+                <img
+                  src={l.images[0]}
+                  alt=""
+                  loading="lazy"
+                  className="h-20 w-28 shrink-0 rounded-lg object-cover"
+                />
               ) : (
                 <div className="grid h-20 w-28 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
                   <Home className="h-6 w-6" />
@@ -99,7 +117,10 @@ function MyListings() {
                     </span>
                   )}
                 </div>
-                <p className="text-sm text-muted-foreground">{formatListingPrice(l)} · {listingSize(l)} · {l.ward}{l.areaName ? `, ${l.areaName}` : ""}</p>
+                <p className="text-sm text-muted-foreground">
+                  {formatListingPrice(l)} · {listingSize(l)} · {l.ward}
+                  {l.areaName ? `, ${l.areaName}` : ""}
+                </p>
               </div>
               {l.status !== "draft" && (
                 <select
@@ -108,13 +129,27 @@ function MyListings() {
                   value={l.availability ?? "available"}
                   onChange={(e) => void setAvail(l, e.target.value as Listing["availability"])}
                 >
-                  {Object.entries(AVAIL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  {Object.entries(AVAIL).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
                 </select>
               )}
-              <Link to="/agent/listings/$id" params={{ id: l.id }} className="btn-outline px-3! py-2! text-sm"><Pencil className="h-4 w-4" /> Edit / Gyara</Link>
+              <Link
+                to="/agent/listings/$id"
+                params={{ id: l.id }}
+                className="btn-outline px-3! py-2! text-sm"
+              >
+                <Pencil className="h-4 w-4" /> Edit / Gyara
+              </Link>
               <ConfirmAction
                 className="btn-outline px-3! py-2! text-sm"
-                trigger={<><Trash2 className="h-4 w-4" /> Remove / Cire</>}
+                trigger={
+                  <>
+                    <Trash2 className="h-4 w-4" /> Remove / Cire
+                  </>
+                }
                 title="Remove this listing? / A cire wannan?"
                 text={l.title}
                 confirmLabel="Remove / Cire"

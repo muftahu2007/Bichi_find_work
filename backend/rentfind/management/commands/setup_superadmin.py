@@ -11,7 +11,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--username', type=str, default='superadmin', help='Super Admin username')
         parser.add_argument('--name', type=str, default='Super Admin', help='Super Admin name')
-        parser.add_argument('--email', type=str, default='sa@example.com', help='Super Admin email')
+        parser.add_argument('--email', type=str, required=True, help='Super Admin email (required)')
 
     def handle(self, *args, **options):
         import getpass

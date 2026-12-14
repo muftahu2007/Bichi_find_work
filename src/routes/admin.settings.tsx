@@ -1,13 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AError, AField, OnceBox, PwInput, Section, SuperOnly, useMe } from "@/components/rf/admin-ui";
 import {
-  emptyAdmin,
-  getAdmin,
-  setAdmin,
-  useAdmin,
-} from "@/lib/admin";
+  AError,
+  AField,
+  OnceBox,
+  PwInput,
+  Section,
+  SuperOnly,
+  useMe,
+} from "@/components/rf/admin-ui";
+import { emptyAdmin, getAdmin, setAdmin, useAdmin } from "@/lib/admin";
 import { api, getAuthUser, getToken, setAuthUser, setToken } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/settings")({
@@ -31,32 +34,44 @@ function SettingsPage() {
 
   useEffect(() => {
     if (!getToken() || me.role !== "super") return;
-    api.admin.getSettings().then((res) => {
-      const num = res.association_contact_number?.trim() || "";
-      if (num) {
-        setCall((prev) => prev || num);
-        setWa((prev) => prev || num);
+    api.admin
+      .getSettings()
+      .then((res) => {
+        const num = res.association_contact_number?.trim() || "";
+        if (num) {
+          setCall((prev) => prev || num);
+          setWa((prev) => prev || num);
+          const current = getAdmin();
+          setAdmin({
+            ...current,
+            association: { call: num, whatsapp: current.association?.whatsapp || num },
+          });
+        }
+      })
+      .catch(() => {});
+    api.admin
+      .getRecoveryCodesStatus()
+      .then((res) => {
+        setUnusedCodesCount(res.unused_recovery_codes_count);
+      })
+      .catch(() => {});
+    api.admin
+      .getAdministrators()
+      .then((list) => {
         const current = getAdmin();
-        setAdmin({ ...current, association: { call: num, whatsapp: current.association?.whatsapp || num } });
-      }
-    }).catch(() => {});
-    api.admin.getRecoveryCodesStatus().then((res) => {
-      setUnusedCodesCount(res.unused_recovery_codes_count);
-    }).catch(() => {});
-    api.admin.getAdministrators().then((list) => {
-      const current = getAdmin();
-      const mapped = list.map((a) => ({
-        id: String(a.id),
-        name: a.name,
-        username: a.username,
-        email: a.email,
-        ...(a.phone ? { phone: a.phone } : {}),
-        role: (a.role === "super_admin" ? "super" : "admin") as "super" | "admin",
-        active: a.status === "active",
-        mustChangePw: a.must_change_pin,
-      }));
-      setAdmin({ ...current, admins: mapped });
-    }).catch(() => {});
+        const mapped = list.map((a) => ({
+          id: String(a.id),
+          name: a.name,
+          username: a.username,
+          email: a.email,
+          ...(a.phone ? { phone: a.phone } : {}),
+          role: (a.role === "super_admin" ? "super" : "admin") as "super" | "admin",
+          active: a.status === "active",
+          mustChangePw: a.must_change_pin,
+        }));
+        setAdmin({ ...current, admins: mapped });
+      })
+      .catch(() => {});
   }, [me.role]);
 
   const saveAssoc = async (e: React.FormEvent) => {
@@ -72,7 +87,8 @@ function SettingsPage() {
       });
       setAssocErr(null);
       toast.success("Association number saved");
-    } catch (err: any) {
+    } catch (raw_err: unknown) {
+      const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       setAssocErr(err.message || "Could not save association number");
     }
   };
@@ -98,7 +114,8 @@ function SettingsPage() {
       setEmailErr(null);
       setCurPw("");
       toast.success("Email changed");
-    } catch (err: any) {
+    } catch (raw_err: unknown) {
+      const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       setEmailErr(err.message || "Could not change email");
     }
   };
@@ -114,7 +131,8 @@ function SettingsPage() {
       setRegenPw("");
       setUnusedCodesCount(res.recovery_codes.length);
       setOnce({ title: "Your new recovery codes", values: res.recovery_codes });
-    } catch (err: any) {
+    } catch (raw_err: unknown) {
+      const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       setRegenErr(err.message || "Current password incorrect");
     }
   };
@@ -138,7 +156,8 @@ function SettingsPage() {
       setHandErr(null);
       setPendingLiveLogout(true);
       setOnce({ title: "Recovery codes for the new Super Admin", values: res.recovery_codes });
-    } catch (err: any) {
+    } catch (raw_err: unknown) {
+      const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       setHandErr(err.message || "Could not complete handover");
     }
   };
@@ -151,14 +170,25 @@ function SettingsPage() {
         <form onSubmit={saveAssoc} className="card-base mb-4 space-y-3 p-4">
           <p className="font-bold">Association contact number</p>
           <p className="text-sm text-muted-foreground">
-            Shown to visitors on listing and agent pages. {s.association ? "Currently set." : "Not set yet."}
+            Shown to visitors on listing and agent pages.{" "}
+            {s.association ? "Currently set." : "Not set yet."}
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <AField label="Call number">
-              <input className="input-base" inputMode="tel" value={call} onChange={(e) => setCall(e.target.value)} />
+              <input
+                className="input-base"
+                inputMode="tel"
+                value={call}
+                onChange={(e) => setCall(e.target.value)}
+              />
             </AField>
             <AField label="WhatsApp number">
-              <input className="input-base" inputMode="tel" value={wa} onChange={(e) => setWa(e.target.value)} />
+              <input
+                className="input-base"
+                inputMode="tel"
+                value={wa}
+                onChange={(e) => setWa(e.target.value)}
+              />
             </AField>
           </div>
           <AError error={assocErr} />
@@ -169,7 +199,12 @@ function SettingsPage() {
           <p className="font-bold">Change your email</p>
           <PwInput label="Current password" value={curPw} onChange={setCurPw} />
           <AField label="New email">
-            <input className="input-base" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input
+              className="input-base"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
           </AField>
           <AError error={emailErr} />
           <button className="btn-primary text-sm">Change email</button>
@@ -178,7 +213,8 @@ function SettingsPage() {
         <form onSubmit={regen} className="card-base mb-4 space-y-3 p-4">
           <p className="font-bold">Recovery codes</p>
           <p className="text-sm text-muted-foreground">
-            Unused codes: <strong>{displayedUnusedCodes}</strong> of 5. Each code works once. Regenerating deletes the old codes.
+            Unused codes: <strong>{displayedUnusedCodes}</strong> of 5. Each code works once.
+            Regenerating deletes the old codes.
           </p>
           <PwInput label="Current password" value={regenPw} onChange={setRegenPw} />
           <AError error={regenErr} />
@@ -188,15 +224,24 @@ function SettingsPage() {
         <form onSubmit={doHandover} className="card-base space-y-3 p-4">
           <p className="font-bold">Hand over the Super Admin role</p>
           <p className="text-sm text-muted-foreground">
-            You pick an active administrator. Your account is deactivated, the new Super Admin gets 5 fresh recovery codes,
-            and you are signed out.
+            You pick an active administrator. Your account is deactivated, the new Super Admin gets
+            5 fresh recovery codes, and you are signed out.
           </p>
           <AField label="Your username">
-            <input className="input-base" autoComplete="username" value={hu} onChange={(e) => setHu(e.target.value)} />
+            <input
+              className="input-base"
+              autoComplete="username"
+              value={hu}
+              onChange={(e) => setHu(e.target.value)}
+            />
           </AField>
           <PwInput label="Your password" value={hp} onChange={setHp} />
           <AField label="New Super Admin">
-            <select className="input-base" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <select
+              className="input-base"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+            >
               <option value="">— Choose an active administrator —</option>
               {s.admins
                 .filter((a) => a.active && a.role !== "super")

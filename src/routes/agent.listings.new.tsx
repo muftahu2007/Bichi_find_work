@@ -28,11 +28,13 @@ function NewListing() {
           const locations = await refreshPublicLocations();
           const matchedWard = locations.find((w) => w.name.toLowerCase() === l.ward.toLowerCase());
           const matchedArea = matchedWard?.areas.find(
-            (a) => a.name.toLowerCase() === (l.areaName || "").toLowerCase()
+            (a) => a.name.toLowerCase() === (l.areaName || "").toLowerCase(),
           );
 
           if (!matchedWard || !matchedArea) {
-            toast.error("Selected ward or area was not found on the server. Ask an admin to check Wards & areas.");
+            toast.error(
+              "Selected ward or area was not found on the server. Ask an admin to check Wards & areas.",
+            );
             return;
           }
 
@@ -40,10 +42,13 @@ function NewListing() {
           const created = await api.agent.createListing(formData);
           actions.upsertListing(transformBackendListing(created), me);
           toast.success(
-            l.status === "draft" ? "Draft saved / An ajiye daftari" : "Listing published / An wallafa kadara"
+            l.status === "draft"
+              ? "Draft saved / An ajiye daftari"
+              : "Listing published / An wallafa kadara",
           );
           navigate({ to: "/agent/listings" });
-        } catch (err: any) {
+        } catch (raw_err: unknown) {
+          const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
           toast.error(err?.message || "Could not save listing. Please try again.");
         }
       }}

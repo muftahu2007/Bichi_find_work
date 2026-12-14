@@ -13,7 +13,8 @@ export function removeWithUndo(l: Listing, actor: string) {
     action: {
       label: "Undo / Mayar",
       onClick: () => {
-        if (actions.undoRemoveListing(l.id)) toast.success("Listing restored / An mayar da kadarar");
+        if (actions.undoRemoveListing(l.id))
+          toast.success("Listing restored / An mayar da kadarar");
         else toast.error("Too late to undo / Lokacin mayarwa ya wuce");
       },
     },

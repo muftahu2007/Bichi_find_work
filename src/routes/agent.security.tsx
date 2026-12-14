@@ -1,14 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { B, ErrorBox, QuestionSelect, SecretInput, useGuardedAction } from "@/components/rf/portal-ui";
+import {
+  B,
+  ErrorBox,
+  QuestionSelect,
+  SecretInput,
+  useGuardedAction,
+} from "@/components/rf/portal-ui";
 import { answerError, MSG, newPinError, type Bi } from "@/lib/portal";
 import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/security")({ component: Security });
 
-function mapAgentSecurityError(err: any): Bi {
-  const msg = String(err?.message || "").trim();
+function mapAgentSecurityError(err: unknown): Bi {
+  const msg = String((err as { message?: string } | null)?.message || "").trim();
   const low = msg.toLowerCase();
   if (low.includes("current pin is incorrect") || low.includes("current pin not correct")) {
     return MSG.badCurrentPin;
@@ -20,13 +26,18 @@ function mapAgentSecurityError(err: any): Bi {
   if (low.includes("same answer twice")) return MSG.answerMismatch;
   if (low.includes("at least 2 characters")) return MSG.answerShort;
   if (low.includes("valid security question")) return MSG.noQuestion;
-  return { en: msg || "Could not update security settings", ha: msg || "Ba a iya sabunta tsaro ba" };
+  return {
+    en: msg || "Could not update security settings",
+    ha: msg || "Ba a iya sabunta tsaro ba",
+  };
 }
 
 function Security() {
   return (
     <div className="grid gap-5 md:grid-cols-2">
-      <h1 className="text-2xl font-extrabold md:col-span-2"><B t={{ en: "Account security", ha: "Tsaron asusu" }} /></h1>
+      <h1 className="text-2xl font-extrabold md:col-span-2">
+        <B t={{ en: "Account security", ha: "Tsaron asusu" }} />
+      </h1>
       <PinForm />
       <QuestionForm />
     </div>
@@ -54,16 +65,37 @@ function PinForm() {
       setP1("");
       setP2("");
       toast.success("PIN changed / An canza PIN");
-    } catch (err: any) {
+    } catch (raw_err: unknown) {
+      const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       setError(mapAgentSecurityError(err));
     }
   };
   return (
     <form onSubmit={submit} className="card-base space-y-4 p-5">
-      <h2 className="font-bold"><B t={{ en: "Change PIN", ha: "Canza PIN" }} /></h2>
-      <SecretInput id="cp" pin label={{ en: "Current PIN", ha: "PIN na yanzu" }} value={cur} onChange={setCur} />
-      <SecretInput id="cp1" pin label={{ en: "New PIN", ha: "Sabon PIN" }} value={p1} onChange={setP1} />
-      <SecretInput id="cp2" pin label={{ en: "Type the new PIN again", ha: "Sake rubuta sabon PIN" }} value={p2} onChange={setP2} />
+      <h2 className="font-bold">
+        <B t={{ en: "Change PIN", ha: "Canza PIN" }} />
+      </h2>
+      <SecretInput
+        id="cp"
+        pin
+        label={{ en: "Current PIN", ha: "PIN na yanzu" }}
+        value={cur}
+        onChange={setCur}
+      />
+      <SecretInput
+        id="cp1"
+        pin
+        label={{ en: "New PIN", ha: "Sabon PIN" }}
+        value={p1}
+        onChange={setP1}
+      />
+      <SecretInput
+        id="cp2"
+        pin
+        label={{ en: "Type the new PIN again", ha: "Sake rubuta sabon PIN" }}
+        value={p2}
+        onChange={setP2}
+      />
       <ErrorBox error={error} />
       <button className="btn-primary w-full">Save / Ajiye</button>
     </form>
@@ -97,17 +129,31 @@ function QuestionForm() {
       setA1("");
       setA2("");
       toast.success("Question changed / An canza tambaya");
-    } catch (err: any) {
+    } catch (raw_err: unknown) {
+      const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       setError(mapAgentSecurityError(err));
     }
   };
   return (
     <form onSubmit={submit} className="card-base space-y-4 p-5">
-      <h2 className="font-bold"><B t={{ en: "Change security question", ha: "Canza tambayar tsaro" }} /></h2>
-      <SecretInput id="qp" pin label={{ en: "Current PIN", ha: "PIN na yanzu" }} value={cur} onChange={setCur} />
+      <h2 className="font-bold">
+        <B t={{ en: "Change security question", ha: "Canza tambayar tsaro" }} />
+      </h2>
+      <SecretInput
+        id="qp"
+        pin
+        label={{ en: "Current PIN", ha: "PIN na yanzu" }}
+        value={cur}
+        onChange={setCur}
+      />
       <QuestionSelect id="nq" value={q} onChange={setQ} />
       <SecretInput id="qa1" label={{ en: "Answer", ha: "Amsa" }} value={a1} onChange={setA1} />
-      <SecretInput id="qa2" label={{ en: "Type the answer again", ha: "Sake rubuta amsar" }} value={a2} onChange={setA2} />
+      <SecretInput
+        id="qa2"
+        label={{ en: "Type the answer again", ha: "Sake rubuta amsar" }}
+        value={a2}
+        onChange={setA2}
+      />
       <ErrorBox error={error} />
       <button className="btn-primary w-full">Save / Ajiye</button>
     </form>

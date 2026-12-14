@@ -1,5 +1,7 @@
+import logging
 import secrets
 from datetime import timedelta
+from urllib.parse import urlencode
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q
@@ -10,12 +12,14 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.authtoken.models import Token
 
 from .base_views import BaseRentFindAPIView
 from .permissions import IsAdmin
 from .models import User, ResetToken, RecoveryCode, AuditLog, log_audit
 from .constants import RESET_LINK_EXPIRY_MINUTES, MAX_RESET_LINKS_PER_HOUR
+from .utils import as_str, as_int, normalize_phone
 from .security import (
     SECURITY_QUESTIONS,
     validate_pin_rules,
@@ -24,6 +28,8 @@ from .security import (
     get_deterministic_fake_question_id
 )
 
+logger = logging.getLogger(__name__)
+
 
 class AgentLoginView(APIView):
     """
@@ -31,35 +37,43 @@ class AgentLoginView(APIView):
     Rate-limited: 5 failed attempts locks for 15 minutes (FR-37).
     """
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth'
 
     def post(self, request):
-        identifier = (request.data.get('phone') or request.data.get('email') or request.data.get('identifier') or '').strip()
-        pin = (request.data.get('pin') or '').strip()
+        identifier = (
+            as_str(request.data.get('phone'))
+            or as_str(request.data.get('email'))
+            or as_str(request.data.get('identifier'))
+        )
+        pin = as_str(request.data.get('pin'))
 
         if not identifier or not pin:
             return Response({'detail': 'Phone number (or email) and PIN are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Lookup user by phone or email
+        norm_phone = normalize_phone(identifier)
+        # Lookup user by normalized or raw phone, or email
+        phone_q = Q(phone=identifier)
+        if norm_phone:
+            phone_q |= Q(phone=norm_phone)
         user = User.objects.filter(role='agent').filter(
-            Q(phone=identifier) | Q(email__iexact=identifier)
+            phone_q | Q(email__iexact=identifier)
         ).first()
 
         if user:
             # Check login lockout (FR-37)
             if user.is_login_locked():
-                log_audit("anonymous", "failed login (locked out)", identifier)
+                logger.warning("Failed agent login (locked out) for identifier=%s", identifier)
                 return Response({'detail': 'Invalid credentials.'}, status=status.HTTP_400_BAD_REQUEST)
 
-            # Check suspended status (FR-29b)
-            if user.status == 'suspended':
-                # Don't increment failed login count if PIN matches or even if it doesn't, return specific message
-                return Response({'detail': 'Account not active, contact administrator.'}, status=status.HTTP_403_FORBIDDEN)
-
-            # Check PIN
+            # Check PIN BEFORE revealing suspended status (prevents account status oracle)
             if user.check_password(pin):
+                if user.status == 'suspended':
+                    return Response({'detail': 'Account not active, contact administrator.'}, status=status.HTTP_403_FORBIDDEN)
+
                 user.reset_failed_logins()
-                # Create or get auth token
-                token, _ = Token.objects.get_or_create(user=user)
+                Token.objects.filter(user=user).delete()
+                token = Token.objects.create(user=user)
                 return Response({
                     'token': token.key,
                     'user_id': user.id,
@@ -71,38 +85,45 @@ class AgentLoginView(APIView):
                 }, status=status.HTTP_200_OK)
             else:
                 user.record_failed_login()
-                log_audit("anonymous", "failed login", identifier)
+                logger.warning("Failed agent login (bad PIN) for identifier=%s", identifier)
                 return Response({'detail': 'Invalid credentials.'}, status=status.HTTP_400_BAD_REQUEST)
         else:
-            log_audit("anonymous", "failed login unknown account", identifier)
+            logger.warning("Failed agent login (unknown account) for identifier=%s", identifier)
             return Response({'detail': 'Invalid credentials.'}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class AgentForgotPinQuestionView(APIView):
     """
     Step 1 of Agent PIN reset: seeker enters phone number, system returns security question (FR-41a).
-    If phone is unknown, suspended, or first login not complete, returns deterministic fake question
-    so no account existence leak.
+    If phone is unknown, suspended, reset-locked, or first login not complete, returns
+    deterministic HMAC-derived fake question so no account existence or lockout leak.
     """
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth'
 
     def post(self, request):
-        phone = (request.data.get('phone') or '').strip()
+        phone = as_str(request.data.get('phone'))
         if not phone:
             return Response({'detail': 'Phone number is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        user = User.objects.filter(phone=phone, role='agent').first()
+        norm_phone = normalize_phone(phone)
+        phone_q = Q(phone=phone)
+        if norm_phone:
+            phone_q |= Q(phone=norm_phone)
+        user = User.objects.filter(role='agent').filter(phone_q).first()
 
-        # Check if user exists and is reset-locked
-        if user and user.is_reset_locked():
-            return Response({'detail': 'Reset function is temporarily locked. Try again later.'}, status=status.HTTP_429_TOO_MANY_REQUESTS)
-
-        # If user exists, active, has completed first login, and has security question
-        if user and user.status == 'active' and not user.must_change_pin and user.security_question_id:
+        # Always return the same response shape (no 429 oracle for real locked accounts)
+        if (
+            user
+            and user.status == 'active'
+            and not user.must_change_pin
+            and not user.is_reset_locked()
+            and user.security_question_id
+        ):
             q_id = user.security_question_id
         else:
-            # Deterministic question for unknown/uninitialized
-            q_id = get_deterministic_fake_question_id(phone)
+            q_id = get_deterministic_fake_question_id(norm_phone or phone)
 
         q_obj = next((q for q in SECURITY_QUESTIONS if q['id'] == q_id), SECURITY_QUESTIONS[0])
         return Response({
@@ -118,12 +139,14 @@ class AgentForgotPinResetView(APIView):
     Step 2 of Agent PIN reset: enters answer and new PIN twice (FR-41a, FR-42).
     """
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth'
 
     def post(self, request):
-        phone = (request.data.get('phone') or '').strip()
-        answer = request.data.get('answer', '')
-        new_pin = (request.data.get('new_pin') or '').strip()
-        confirm_pin = (request.data.get('confirm_pin') or '').strip()
+        phone = as_str(request.data.get('phone'))
+        answer = as_str(request.data.get('answer'))
+        new_pin = as_str(request.data.get('new_pin'))
+        confirm_pin = as_str(request.data.get('confirm_pin'))
 
         if not phone or not answer or not new_pin or not confirm_pin:
             return Response({'detail': 'All fields are required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -137,7 +160,11 @@ class AgentForgotPinResetView(APIView):
         if not valid_pin:
             return Response({'detail': pin_err}, status=status.HTTP_400_BAD_REQUEST)
 
-        user = User.objects.filter(phone=phone, role='agent').first()
+        norm_phone = normalize_phone(phone)
+        phone_q = Q(phone=phone)
+        if norm_phone:
+            phone_q |= Q(phone=norm_phone)
+        user = User.objects.filter(role='agent').filter(phone_q).first()
 
         if not user or user.status != 'active' or user.must_change_pin or not user.security_answer_hash:
             # Unknown or not eligible account
@@ -193,11 +220,11 @@ class FirstLoginSetupView(BaseRentFindAPIView):
             return Response({'detail': 'First-login setup is already complete.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if user.role == 'agent':
-            new_pin = (request.data.get('new_pin') or '').strip()
-            confirm_pin = (request.data.get('confirm_pin') or '').strip()
-            question_id = request.data.get('security_question_id')
-            answer = request.data.get('security_answer', '')
-            confirm_answer = request.data.get('confirm_security_answer', '')
+            new_pin = as_str(request.data.get('new_pin'))
+            confirm_pin = as_str(request.data.get('confirm_pin'))
+            question_id = as_int(request.data.get('security_question_id'))
+            answer = as_str(request.data.get('security_answer'))
+            confirm_answer = as_str(request.data.get('confirm_security_answer'))
 
             if new_pin != confirm_pin:
                 return Response({'detail': 'PINs do not match.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -208,11 +235,11 @@ class FirstLoginSetupView(BaseRentFindAPIView):
                 return Response({'detail': pin_err}, status=status.HTTP_400_BAD_REQUEST)
 
             # Validate security question
-            if not question_id or not any(q['id'] == int(question_id) for q in SECURITY_QUESTIONS):
+            if question_id is None or not any(q['id'] == question_id for q in SECURITY_QUESTIONS):
                 return Response({'detail': 'Choose a valid security question.'}, status=status.HTTP_400_BAD_REQUEST)
 
             # Validate answer
-            if not answer or not confirm_answer or answer.strip() != confirm_answer.strip():
+            if not answer or not confirm_answer or answer != confirm_answer:
                 return Response({'detail': 'Type the same answer twice.'}, status=status.HTTP_400_BAD_REQUEST)
 
             norm_answer = normalize_security_answer(answer)
@@ -222,7 +249,7 @@ class FirstLoginSetupView(BaseRentFindAPIView):
             # Atomic save (FR-33)
             with transaction.atomic():
                 user.set_password(new_pin)
-                user.security_question_id = int(question_id)
+                user.security_question_id = question_id
                 user.security_answer_hash = make_password(norm_answer)
                 user.security_answer_set_at = timezone.now()
                 user.must_change_pin = False
@@ -239,8 +266,8 @@ class FirstLoginSetupView(BaseRentFindAPIView):
 
         else:
             # Administrator first-login setup (FR-40)
-            new_password = request.data.get('new_password', '')
-            confirm_password = request.data.get('confirm_password', '')
+            new_password = as_str(request.data.get('new_password'))
+            confirm_password = as_str(request.data.get('confirm_password'))
 
             if new_password != confirm_password:
                 return Response({'detail': 'Passwords do not match.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -276,9 +303,9 @@ class AgentChangePinView(BaseRentFindAPIView):
         if user.role != 'agent':
             return Response({'detail': 'Only agents can change PIN.'}, status=status.HTTP_403_FORBIDDEN)
 
-        current_pin = (request.data.get('current_pin') or '').strip()
-        new_pin = (request.data.get('new_pin') or '').strip()
-        confirm_pin = (request.data.get('confirm_pin') or '').strip()
+        current_pin = as_str(request.data.get('current_pin'))
+        new_pin = as_str(request.data.get('new_pin'))
+        confirm_pin = as_str(request.data.get('confirm_pin'))
 
         if not current_pin or not new_pin or not confirm_pin:
             return Response({'detail': 'All PIN fields are required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -299,9 +326,11 @@ class AgentChangePinView(BaseRentFindAPIView):
             user.set_password(new_pin)
             user.pin_changed_at = timezone.now()
             user.save()
+            Token.objects.filter(user=user).delete()
+            token = Token.objects.create(user=user)
             log_audit(user.identifier_label, "PIN changed (later)", user.identifier_label)
 
-        return Response({'detail': 'PIN changed successfully.'}, status=status.HTTP_200_OK)
+        return Response({'detail': 'PIN changed successfully.', 'token': token.key}, status=status.HTTP_200_OK)
 
 
 class AgentChangeSecurityQuestionView(BaseRentFindAPIView):
@@ -315,20 +344,20 @@ class AgentChangeSecurityQuestionView(BaseRentFindAPIView):
         if user.role != 'agent':
             return Response({'detail': 'Only agents can change security question.'}, status=status.HTTP_403_FORBIDDEN)
 
-        current_pin = (request.data.get('current_pin') or '').strip()
-        question_id = request.data.get('security_question_id')
-        answer = request.data.get('security_answer', '')
-        confirm_answer = request.data.get('confirm_security_answer', '')
+        current_pin = as_str(request.data.get('current_pin'))
+        question_id = as_int(request.data.get('security_question_id'))
+        answer = as_str(request.data.get('security_answer'))
+        confirm_answer = as_str(request.data.get('confirm_security_answer'))
 
         if not user.check_password(current_pin):
             user.record_failed_login()
             log_audit(user.identifier_label, "failed security question change (wrong PIN)", "")
             return Response({'detail': 'Current PIN is incorrect.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if not question_id or not any(q['id'] == int(question_id) for q in SECURITY_QUESTIONS):
+        if question_id is None or not any(q['id'] == question_id for q in SECURITY_QUESTIONS):
             return Response({'detail': 'Choose a valid security question.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if not answer or not confirm_answer or answer.strip() != confirm_answer.strip():
+        if not answer or not confirm_answer or answer != confirm_answer:
             return Response({'detail': 'Type the same answer twice.'}, status=status.HTTP_400_BAD_REQUEST)
 
         norm_answer = normalize_security_answer(answer)
@@ -336,7 +365,7 @@ class AgentChangeSecurityQuestionView(BaseRentFindAPIView):
             return Response({'detail': 'Answer must be at least 2 characters.'}, status=status.HTTP_400_BAD_REQUEST)
 
         with transaction.atomic():
-            user.security_question_id = int(question_id)
+            user.security_question_id = question_id
             user.security_answer_hash = make_password(norm_answer)
             user.security_answer_set_at = timezone.now()
             user.save()
@@ -351,10 +380,12 @@ class AdminLoginView(APIView):
     Rate-limited: 5 failed attempts locks for 15 minutes.
     """
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth'
 
     def post(self, request):
-        username = (request.data.get('username') or '').strip()
-        password = request.data.get('password', '')
+        username = as_str(request.data.get('username'))
+        password = as_str(request.data.get('password'))
 
         if not username or not password:
             return Response({'detail': 'Username and password are required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -363,7 +394,7 @@ class AdminLoginView(APIView):
 
         if user:
             if user.is_login_locked():
-                log_audit("anonymous", "failed admin login (locked out)", username)
+                logger.warning("Failed admin login (locked out) for username=%s", username)
                 return Response({'detail': 'Invalid credentials.'}, status=status.HTTP_400_BAD_REQUEST)
 
             if user.status == 'deactivated':
@@ -371,7 +402,8 @@ class AdminLoginView(APIView):
 
             if user.check_password(password):
                 user.reset_failed_logins()
-                token, _ = Token.objects.get_or_create(user=user)
+                Token.objects.filter(user=user).delete()
+                token = Token.objects.create(user=user)
                 return Response({
                     'token': token.key,
                     'user_id': user.id,
@@ -384,10 +416,10 @@ class AdminLoginView(APIView):
                 }, status=status.HTTP_200_OK)
             else:
                 user.record_failed_login()
-                log_audit("anonymous", "failed admin login", username)
+                logger.warning("Failed admin login (bad password) for username=%s", username)
                 return Response({'detail': 'Invalid credentials.'}, status=status.HTTP_400_BAD_REQUEST)
         else:
-            log_audit("anonymous", "failed admin login unknown user", username)
+            logger.warning("Failed admin login (unknown user) for username=%s", username)
             return Response({'detail': 'Invalid credentials.'}, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -398,9 +430,11 @@ class AdminForgotPasswordRequestView(APIView):
     Generates single-use 10-minute reset link.
     """
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth'
 
     def post(self, request):
-        email = (request.data.get('email') or '').strip().lower()
+        email = as_str(request.data.get('email')).lower()
         if not email:
             return Response({'detail': 'Email is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -437,18 +471,18 @@ class AdminForgotPasswordRequestView(APIView):
                 expires_at=expires_at
             )
 
-            # In production, send email; in dev/test, token can be logged or returned in debug mode
-            reset_url = f"{getattr(settings, 'ADMIN_PORTAL_URL', 'http://localhost:8000')}/reset-password?token={raw_token}&email={email}"
+            portal_url = getattr(settings, 'ADMIN_PORTAL_URL', 'http://localhost:5173').rstrip('/')
+            reset_url = f"{portal_url}/admin?{urlencode({'reset': raw_token, 'email': email})}"
             try:
                 send_mail(
                     subject="RentFind Administrator Password Reset",
                     message=f"Click the link to reset your administrator password (valid for 10 minutes):\n{reset_url}",
                     from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@rentfind.ng'),
                     recipient_list=[email],
-                    fail_silently=True
+                    fail_silently=False
                 )
             except Exception:
-                pass
+                logger.exception("Failed to send admin password reset email to %s", email)
 
         # Return identical generic message whether account exists or not
         return Response({'detail': 'If the email matches an active account, a reset link has been sent.'}, status=status.HTTP_200_OK)
@@ -459,12 +493,14 @@ class AdminResetPasswordSubmitView(APIView):
     Administrator submits new password using emailed reset token (FR-41b).
     """
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth'
 
     def post(self, request):
-        email = (request.data.get('email') or '').strip().lower()
-        token = request.data.get('token', '')
-        new_password = request.data.get('new_password', '')
-        confirm_password = request.data.get('confirm_password', '')
+        email = as_str(request.data.get('email')).lower()
+        token = as_str(request.data.get('token'))
+        new_password = as_str(request.data.get('new_password'))
+        confirm_password = as_str(request.data.get('confirm_password'))
 
         if not email or not token or not new_password or not confirm_password:
             return Response({'detail': 'All fields are required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -512,12 +548,14 @@ class SuperAdminRecoveryView(APIView):
     Super Admin recovery using one 10-character recovery code (FR-53a, UC-11 Route A).
     """
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth'
 
     def post(self, request):
-        username = (request.data.get('username') or '').strip()
-        recovery_code = (request.data.get('recovery_code') or '').strip()
-        new_password = request.data.get('new_password', '')
-        confirm_password = request.data.get('confirm_password', '')
+        username = as_str(request.data.get('username'))
+        recovery_code = as_str(request.data.get('recovery_code'))
+        new_password = as_str(request.data.get('new_password'))
+        confirm_password = as_str(request.data.get('confirm_password'))
 
         if not username or not recovery_code or not new_password or not confirm_password:
             return Response({'detail': 'All fields are required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -526,15 +564,11 @@ class SuperAdminRecoveryView(APIView):
             return Response({'detail': 'Passwords do not match.'}, status=status.HTTP_400_BAD_REQUEST)
 
         user = User.objects.filter(username=username, role='super_admin', status='active').first()
-        if not user:
-            log_audit("anonymous", "recovery-code failure", username)
+        if not user or user.is_login_locked():
+            logger.warning("Recovery-code failure (unknown or locked) for username=%s", username)
             return Response({'detail': 'Invalid recovery credentials.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        valid_pwd, pwd_err = validate_admin_password(new_password, username=user.username)
-        if not valid_pwd:
-            return Response({'detail': pwd_err}, status=status.HTTP_400_BAD_REQUEST)
-
-        # Check unused recovery codes
+        # Verify the recovery code BEFORE validating the new password (no account oracle)
         unused_codes = RecoveryCode.objects.filter(user=user, used_at__isnull=True)
         matched_code = None
         for code_obj in unused_codes:
@@ -543,8 +577,13 @@ class SuperAdminRecoveryView(APIView):
                 break
 
         if not matched_code:
-            log_audit("anonymous", "recovery-code failure", username)
-            return Response({'detail': 'Invalid recovery code.'}, status=status.HTTP_400_BAD_REQUEST)
+            user.record_failed_login()
+            logger.warning("Recovery-code failure (bad code) for username=%s", username)
+            return Response({'detail': 'Invalid recovery credentials.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        valid_pwd, pwd_err = validate_admin_password(new_password, username=user.username)
+        if not valid_pwd:
+            return Response({'detail': pwd_err}, status=status.HTTP_400_BAD_REQUEST)
 
         with transaction.atomic():
             matched_code.used_at = timezone.now()
@@ -553,6 +592,7 @@ class SuperAdminRecoveryView(APIView):
             user.set_password(new_password)
             user.must_change_pin = False
             user.pin_changed_at = timezone.now()
+            user.reset_failed_logins()
             user.save()
 
             Token.objects.filter(user=user).delete()
@@ -570,9 +610,9 @@ class AdminChangeOwnPasswordView(BaseRentFindAPIView):
 
     def post(self, request):
         user = request.user
-        current_password = request.data.get('current_password', '')
-        new_password = request.data.get('new_password', '')
-        confirm_password = request.data.get('confirm_password', '')
+        current_password = as_str(request.data.get('current_password'))
+        new_password = as_str(request.data.get('new_password'))
+        confirm_password = as_str(request.data.get('confirm_password'))
 
         if not current_password or not new_password or not confirm_password:
             return Response({'detail': 'All password fields are required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -597,9 +637,11 @@ class AdminChangeOwnPasswordView(BaseRentFindAPIView):
             user.set_password(new_password)
             user.pin_changed_at = timezone.now()
             user.save()
+            Token.objects.filter(user=user).delete()
+            token = Token.objects.create(user=user)
             log_audit(user.username, "password changed", user.username)
 
-        return Response({'detail': 'Password changed successfully.'}, status=status.HTTP_200_OK)
+        return Response({'detail': 'Password changed successfully.', 'token': token.key}, status=status.HTTP_200_OK)
 
 
 class LogoutView(APIView):

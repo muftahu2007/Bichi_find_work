@@ -54,7 +54,8 @@ function AdminsPage() {
       else await api.admin.deactivateAdministrator(id);
       await syncBackendAdmins().catch(() => {});
       toast.success(active ? "Administrator reactivated" : "Administrator deactivated");
-    } catch (err: any) {
+    } catch (raw_err: unknown) {
+      const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       toast.error(err.message || "Could not update administrator");
     }
   };
@@ -72,7 +73,10 @@ function AdminsPage() {
     >
       {showForm && <NewAdminForm onDone={() => setShowForm(false)} onOnce={setOnce} />}
       {s.admins.map((a) => (
-        <div key={a.id} className="card-base mb-3 flex flex-wrap items-start justify-between gap-3 p-4">
+        <div
+          key={a.id}
+          className="card-base mb-3 flex flex-wrap items-start justify-between gap-3 p-4"
+        >
           <div>
             <p className="font-bold">
               {a.name}{" "}
@@ -97,7 +101,8 @@ function AdminsPage() {
               {a.phone ? ` · ${a.phone}` : ""}
             </p>
           </div>
-          {a.id !== me.id && a.role !== "super" &&
+          {a.id !== me.id &&
+            a.role !== "super" &&
             (a.active ? (
               <ConfirmAction
                 className="btn-outline text-xs"
@@ -119,7 +124,13 @@ function AdminsPage() {
   );
 }
 
-function NewAdminForm({ onDone, onOnce }: { onDone: () => void; onOnce: (o: { title: string; values: string[] }) => void }) {
+function NewAdminForm({
+  onDone,
+  onOnce,
+}: {
+  onDone: () => void;
+  onOnce: (o: { title: string; values: string[] }) => void;
+}) {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -145,7 +156,8 @@ function NewAdminForm({ onDone, onOnce }: { onDone: () => void; onOnce: (o: { ti
         toast.success("Administrator created");
       }
       onDone();
-    } catch (apiErr: any) {
+    } catch (raw_apiErr: unknown) {
+      const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
       setErr(apiErr.message || "Could not create administrator");
     }
   };
@@ -163,13 +175,27 @@ function NewAdminForm({ onDone, onOnce }: { onDone: () => void; onOnce: (o: { ti
           <input className="input-base" value={name} onChange={(e) => setName(e.target.value)} />
         </AField>
         <AField label="Username" hint="3–30 letters, numbers, dots or underscores.">
-          <input className="input-base" value={username} onChange={(e) => setUsername(e.target.value)} />
+          <input
+            className="input-base"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
         </AField>
         <AField label="Email">
-          <input className="input-base" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input
+            className="input-base"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
         </AField>
         <AField label="Phone (optional)">
-          <input className="input-base" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <input
+            className="input-base"
+            inputMode="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
         </AField>
       </div>
       <AError error={err} />

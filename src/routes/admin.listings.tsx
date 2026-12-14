@@ -56,7 +56,8 @@ function ListingsPage() {
     if (getToken()) {
       try {
         await api.admin.unpublishListing(l.id);
-      } catch (err: any) {
+      } catch (raw_err: unknown) {
+        const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
         toast.error(err?.message || "Could not unpublish listing");
         return;
       }
@@ -71,11 +72,17 @@ function ListingsPage() {
 
   const badge = (l: Listing) =>
     l.status === "published" ? (
-      <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">Published</span>
+      <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">
+        Published
+      </span>
     ) : l.status === "unpublished" ? (
-      <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">Unpublished</span>
+      <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">
+        Unpublished
+      </span>
     ) : (
-      <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">Draft</span>
+      <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+        Draft
+      </span>
     );
 
   return (
@@ -98,10 +105,16 @@ function ListingsPage() {
             ? `${l.agentName} (${l.agentId})`
             : "agent removed";
         return (
-          <div key={l.id} className="card-base mb-3 flex flex-wrap items-start justify-between gap-3 p-4">
+          <div
+            key={l.id}
+            className="card-base mb-3 flex flex-wrap items-start justify-between gap-3 p-4"
+          >
             <div>
               <p className="font-bold">
-                {l.title} <span className="text-sm font-normal text-muted-foreground">· {CATEGORY_LABEL[l.category]}</span>
+                {l.title}{" "}
+                <span className="text-sm font-normal text-muted-foreground">
+                  · {CATEGORY_LABEL[l.category]}
+                </span>
               </p>
               <p className="text-sm text-muted-foreground">
                 {DEAL_LABEL[l.deal]} · {formatListingPrice(l)} · {listingSize(l)} · {l.ward}
@@ -111,7 +124,9 @@ function ListingsPage() {
             <div className="flex items-center gap-2">
               {badge(l)}
               {l.availability === "taken" && (
-                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">Rented/Sold</span>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+                  Rented/Sold
+                </span>
               )}
               {l.status === "published" && (
                 <ConfirmAction
@@ -143,7 +158,9 @@ function ListingsPage() {
           </div>
         );
       })}
-      {rows.length === 0 && <p className="text-sm text-muted-foreground">No listings match your search.</p>}
+      {rows.length === 0 && (
+        <p className="text-sm text-muted-foreground">No listings match your search.</p>
+      )}
     </Section>
   );
 }

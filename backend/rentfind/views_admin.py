@@ -12,6 +12,7 @@ from rest_framework.authtoken.models import Token
 from .base_views import BaseRentFindAPIView
 from .permissions import IsAdmin, IsSuperAdmin
 from .constants import UNDO_WINDOW_SECONDS
+from .utils import as_str, as_int, as_bool, normalize_phone
 from .models import (
     User, Ward, Area, AgentProfile, Listing,
     OrganizationSetting, AuditLog, RecoveryCode,
@@ -50,13 +51,13 @@ class AdminAgentListCreateView(BaseRentFindAPIView):
 
     def post(self, request):
         data = request.data
-        name = (data.get('name') or '').strip()
-        phone = (data.get('phone') or '').strip()
-        agent_id = (data.get('agent_id') or '').strip()
-        home_ward_id = data.get('home_ward')
-        email = (data.get('email') or '').strip() or None
+        name = as_str(data.get('name'))
+        phone = normalize_phone(as_str(data.get('phone')))
+        agent_id = as_str(data.get('agent_id'))
+        home_ward_id = as_int(data.get('home_ward'))
+        email = as_str(data.get('email')) or None
 
-        if not name or not phone or not agent_id or not home_ward_id:
+        if not name or not phone or not agent_id or home_ward_id is None:
             return Response({'detail': 'Name, phone, agent ID, and home ward are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # Unique checks
@@ -121,18 +122,26 @@ class AdminAgentDetailUpdateView(BaseRentFindAPIView):
             return Response({'detail': 'Agent not found.'}, status=status.HTTP_404_NOT_FOUND)
 
         data = request.data
-        if 'name' in data and data['name'].strip():
-            profile.user.name = data['name'].strip()
+        actor = request.user.username or request.user.name
+        if 'name' in data:
+            new_name = as_str(data['name'])
+            if new_name and new_name != profile.user.name:
+                profile.user.name = new_name
+                log_audit(actor, "agent name changed", f"{profile.agent_id}: {new_name}")
         if 'home_ward' in data:
-            ward = Ward.objects.filter(id=data['home_ward'], is_active=True).first()
-            if ward:
+            ward_id = as_int(data['home_ward'])
+            ward = Ward.objects.filter(id=ward_id, is_active=True).first() if ward_id is not None else None
+            if not ward:
+                return Response({'detail': 'Valid home ward is required.'}, status=status.HTTP_400_BAD_REQUEST)
+            if ward.id != profile.home_ward_id:
                 profile.home_ward = ward
+                log_audit(actor, "agent home ward changed", f"{profile.agent_id}: {ward.name}")
         if 'email' in data:
-            new_email = (data['email'] or '').strip() or None
+            new_email = as_str(data['email']) or None
             if new_email and User.objects.filter(email__iexact=new_email).exclude(id=profile.user.id).exists():
                 return Response({'detail': 'Email already in use.'}, status=status.HTTP_400_BAD_REQUEST)
             profile.user.email = new_email
-            log_audit(request.user.username or request.user.name, "email changed", profile.agent_id)
+            log_audit(actor, "email changed", profile.agent_id)
 
         profile.user.save()
         profile.save()
@@ -246,10 +255,15 @@ class AdminListingListView(BaseRentFindAPIView):
     permission_classes = [IsAuthenticated, IsAdmin]
 
     def get(self, request):
-        cutoff = timezone.now() - timedelta(seconds=UNDO_WINDOW_SECONDS)
-        Listing.objects.filter(status='removing', marked_for_deletion_at__lt=cutoff).delete()
-
-        qs = Listing.objects.exclude(status='removing').order_by('-created_at')
+        qs = (
+            Listing.objects.exclude(status='removing')
+            .select_related(
+                'ward', 'area', 'agent', 'agent__agent_profile',
+                'house_details', 'shop_details', 'land_details',
+            )
+            .prefetch_related('photos')
+            .order_by('-created_at')
+        )
         serializer = PublicListingDetailSerializer(qs, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -277,6 +291,13 @@ class AdminListingRemoveView(BaseRentFindAPIView):
         listing = Listing.objects.filter(pk=pk).first()
         if not listing:
             return Response({'detail': 'Listing not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        if listing.status == 'removing':
+            return Response({
+                'detail': 'Listing removed. You can Undo this action for 10 seconds.',
+                'undo_available': True,
+                'listing_id': listing.id
+            }, status=status.HTTP_200_OK)
 
         listing.previous_status = listing.status
         listing.status = 'removing'
@@ -306,7 +327,8 @@ class AdminListingUndoRemoveView(BaseRentFindAPIView):
             log_audit(request.user.username or request.user.name, "listing removed (final)", str(pk))
             return Response({'detail': 'Undo window expired. Listing deleted.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        listing.status = listing.previous_status or 'available'
+        prev = listing.previous_status
+        listing.status = prev if prev and prev != 'removing' else 'draft'
         listing.previous_status = None
         listing.marked_for_deletion_at = None
         listing.save()
@@ -328,7 +350,7 @@ class AdminWardListCreateView(BaseRentFindAPIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     def post(self, request):
-        name = (request.data.get('name') or '').strip()
+        name = as_str(request.data.get('name'))
         if not name:
             return Response({'detail': 'Ward name is required.'}, status=status.HTTP_400_BAD_REQUEST)
         if Ward.objects.filter(name__iexact=name).exists():
@@ -350,9 +372,14 @@ class AdminWardDetailUpdateView(BaseRentFindAPIView):
             return Response({'detail': 'Ward not found.'}, status=status.HTTP_404_NOT_FOUND)
 
         if 'name' in request.data:
-            ward.name = request.data['name'].strip()
+            new_name = as_str(request.data['name'])
+            if not new_name:
+                return Response({'detail': 'Ward name cannot be empty.'}, status=status.HTTP_400_BAD_REQUEST)
+            if Ward.objects.filter(name__iexact=new_name).exclude(id=ward.id).exists():
+                return Response({'detail': 'Ward name already exists.'}, status=status.HTTP_400_BAD_REQUEST)
+            ward.name = new_name
         if 'is_active' in request.data:
-            ward.is_active = bool(request.data['is_active'])
+            ward.is_active = as_bool(request.data['is_active'], ward.is_active)
 
         ward.save()
         cache.delete("public_locations_cache")
@@ -371,10 +398,10 @@ class AdminAreaListCreateView(BaseRentFindAPIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     def post(self, request):
-        ward_id = request.data.get('ward')
-        name = (request.data.get('name') or '').strip()
+        ward_id = as_int(request.data.get('ward'))
+        name = as_str(request.data.get('name'))
 
-        if not ward_id or not name:
+        if ward_id is None or not name:
             return Response({'detail': 'Ward and area name are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
         ward = Ward.objects.filter(pk=ward_id).first()
@@ -404,7 +431,9 @@ class AdminAreaDetailUpdateView(BaseRentFindAPIView):
             return Response({'detail': 'Area not found.'}, status=status.HTTP_404_NOT_FOUND)
 
         if 'name' in request.data:
-            new_name = request.data['name'].strip()
+            new_name = as_str(request.data['name'])
+            if not new_name:
+                return Response({'detail': 'Area name cannot be empty.'}, status=status.HTTP_400_BAD_REQUEST)
             norm = Area.normalize_name(new_name)
             for ea in Area.objects.filter(ward=area.ward).exclude(id=area.id):
                 if Area.normalize_name(ea.name) == norm:
@@ -412,7 +441,7 @@ class AdminAreaDetailUpdateView(BaseRentFindAPIView):
             area.name = new_name
 
         if 'is_active' in request.data:
-            area.is_active = bool(request.data['is_active'])
+            area.is_active = as_bool(request.data['is_active'], area.is_active)
 
         area.save()
         cache.delete("public_locations_cache")
@@ -457,7 +486,7 @@ class SuperAdminSetAssociationNumberView(BaseRentFindAPIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def post(self, request):
-        number = (request.data.get('association_contact_number') or request.data.get('number') or '').strip()
+        number = as_str(request.data.get('association_contact_number')) or as_str(request.data.get('number'))
         if not number:
             return Response({'detail': 'Contact number is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -481,10 +510,10 @@ class SuperAdminAdminListCreateView(BaseRentFindAPIView):
 
     def post(self, request):
         data = request.data
-        name = (data.get('name') or '').strip()
-        username = (data.get('username') or '').strip()
-        email = (data.get('email') or '').strip().lower()
-        phone = (data.get('phone') or '').strip() or None
+        name = as_str(data.get('name'))
+        username = as_str(data.get('username'))
+        email = as_str(data.get('email')).lower()
+        phone = as_str(data.get('phone')) or None
 
         if not name or not username or not email:
             return Response({'detail': 'Name, username, and email are required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -591,8 +620,8 @@ class SuperAdminChangeOwnEmailView(BaseRentFindAPIView):
     def post(self, request):
         user = request.user
 
-        current_password = request.data.get('current_password', '')
-        new_email = (request.data.get('new_email') or '').strip().lower()
+        current_password = as_str(request.data.get('current_password'))
+        new_email = as_str(request.data.get('new_email')).lower()
 
         if not current_password or not new_email:
             return Response({'detail': 'Current password and new email are required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -629,14 +658,16 @@ class SuperAdminHandoverView(BaseRentFindAPIView):
     def post(self, request):
         user = request.user
 
-        username = (request.data.get('username') or '').strip()
-        password = request.data.get('password', '')
-        target_admin_id = request.data.get('target_admin_id')
+        username = as_str(request.data.get('username'))
+        password = as_str(request.data.get('password'))
+        target_admin_id = as_int(request.data.get('target_admin_id'))
 
-        if not username or not password or not target_admin_id:
+        if not username or not password or target_admin_id is None:
             return Response({'detail': 'Username, password, and target administrator are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if username.lower() != user.username.lower() or not user.check_password(password):
+            user.record_failed_login()
+            log_audit(user.username, "failed handover (invalid credentials)", username)
             return Response({'detail': 'Invalid credentials.'}, status=status.HTTP_400_BAD_REQUEST)
 
         new_sa = User.objects.filter(pk=target_admin_id, role='admin', status='active').first()
@@ -687,8 +718,10 @@ class SuperAdminRegenerateRecoveryCodesView(BaseRentFindAPIView):
     def post(self, request):
         user = request.user
 
-        password = request.data.get('password', '')
+        password = as_str(request.data.get('password'))
         if not user.check_password(password):
+            user.record_failed_login()
+            log_audit(user.username, "failed recovery code regeneration (wrong password)", user.username)
             return Response({'detail': 'Current password incorrect.'}, status=status.HTTP_400_BAD_REQUEST)
 
         fresh_codes = generate_recovery_codes(5)

@@ -72,22 +72,27 @@ function Edit() {
           const locations = await refreshPublicLocations();
           const matchedWard = locations.find((w) => w.name.toLowerCase() === l.ward.toLowerCase());
           const matchedArea = matchedWard?.areas.find(
-            (a) => a.name.toLowerCase() === (l.areaName || "").toLowerCase()
+            (a) => a.name.toLowerCase() === (l.areaName || "").toLowerCase(),
           );
 
           if (!matchedWard || !matchedArea) {
-            toast.error("Selected ward or area was not found on the server. Ask an admin to check Wards & areas.");
+            toast.error(
+              "Selected ward or area was not found on the server. Ask an admin to check Wards & areas.",
+            );
             return;
           }
 
-          const formData = buildListingFormData(l, matchedWard.id, matchedArea.id, { isPatch: true });
+          const formData = buildListingFormData(l, matchedWard.id, matchedArea.id, {
+            isPatch: true,
+          });
           const updated = await api.agent.updateListing(id, formData);
           actions.upsertListing(transformBackendListing(updated), me);
           toast.success(
-            l.status === "draft" ? "Draft saved / An ajiye daftari" : "Saved / An ajiye"
+            l.status === "draft" ? "Draft saved / An ajiye daftari" : "Saved / An ajiye",
           );
           navigate({ to: "/agent/listings" });
-        } catch (err: any) {
+        } catch (raw_err: unknown) {
+          const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
           toast.error(err?.message || "Could not update listing. Please try again.");
         }
       }}

@@ -99,10 +99,11 @@ class User(AbstractBaseUser, PermissionsMixin):
         return False
 
     def record_failed_login(self, max_attempts=MAX_LOGIN_ATTEMPTS, lock_minutes=LOGIN_LOCKOUT_MINUTES):
-        self.failed_login_count += 1
+        User.objects.filter(pk=self.pk).update(failed_login_count=models.F('failed_login_count') + 1)
+        self.refresh_from_db(fields=['failed_login_count', 'locked_until'])
         if self.failed_login_count >= max_attempts:
             self.locked_until = timezone.now() + timedelta(minutes=lock_minutes)
-        self.save(update_fields=['failed_login_count', 'locked_until'])
+            self.save(update_fields=['locked_until'])
 
     def reset_failed_logins(self):
         if self.failed_login_count > 0 or self.locked_until:
@@ -112,37 +113,40 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def record_failed_reset(self):
         """
-        Increments failed reset attempts. Returns a lockout descriptor string
-        if a lockout was triggered ('30m' or '10h'), otherwise None.
+        Atomically increments failed reset attempts. Returns a lockout descriptor
+        string if a lockout was triggered ('30m' or '10h'), otherwise None.
         The *caller* is responsible for writing any audit log entries.
         """
         now = timezone.now()
-        # Check if 24 hours passed since last lockout to reset lockout window
+        # Reset lockout window if more than 24h passed since the last lockout
         if self.last_reset_lockout_at and (now - self.last_reset_lockout_at) > timedelta(hours=RESET_LOCKOUT_WINDOW_HOURS):
-            self.reset_lockouts_in_last_day = 0
+            User.objects.filter(pk=self.pk).update(reset_lockouts_in_last_day=0)
+
+        User.objects.filter(pk=self.pk).update(failed_reset_count=models.F('failed_reset_count') + 1)
+        self.refresh_from_db(fields=[
+            'failed_reset_count', 'reset_locked_until',
+            'reset_lockouts_in_last_day', 'last_reset_lockout_at',
+            'flagged_for_review',
+        ])
 
         lockout_type = None
-        self.failed_reset_count += 1
         if self.failed_reset_count >= MAX_RESET_ATTEMPTS:
-            self.reset_lockouts_in_last_day += 1
-            self.last_reset_lockout_at = now
-            self.failed_reset_count = 0  # reset attempt count for next cycle
+            User.objects.filter(pk=self.pk).update(
+                reset_lockouts_in_last_day=models.F('reset_lockouts_in_last_day') + 1,
+                last_reset_lockout_at=now,
+                failed_reset_count=0,
+            )
+            self.refresh_from_db(fields=['reset_lockouts_in_last_day', 'last_reset_lockout_at', 'failed_reset_count'])
 
             if self.reset_lockouts_in_last_day >= RESET_LOCKOUTS_BEFORE_ESCALATION:
-                # 3rd lock within 24h -> 10 hours lock + flagged on dashboard (FR-42)
                 self.reset_locked_until = now + timedelta(hours=ESCALATED_RESET_LOCKOUT_HOURS)
                 self.flagged_for_review = True
                 lockout_type = '10h'
             else:
-                # Standard 30 minutes lock (FR-42)
                 self.reset_locked_until = now + timedelta(minutes=RESET_LOCKOUT_MINUTES)
                 lockout_type = '30m'
 
-        self.save(update_fields=[
-            'failed_reset_count', 'reset_locked_until',
-            'reset_lockouts_in_last_day', 'last_reset_lockout_at',
-            'flagged_for_review'
-        ])
+            self.save(update_fields=['reset_locked_until', 'flagged_for_review'])
         return lockout_type
 
     def reset_failed_resets(self):
@@ -237,7 +241,7 @@ class Listing(models.Model):
     # Owner authorization tick (FR-13)
     owner_authorization_confirmed = models.BooleanField(default=False)
     owner_authorization_recorded_at = models.DateTimeField(auto_now_add=True)
-    owner_authorization_agent = models.ForeignKey(User, related_name='authorized_listings', on_delete=models.PROTECT)
+    owner_authorization_agent = models.ForeignKey(User, related_name='authorized_listings', on_delete=models.RESTRICT)
 
     plan = models.CharField(max_length=50, default='free')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -254,16 +258,6 @@ class Listing(models.Model):
     def is_visible_to_public(self) -> bool:
         """Rented/sold, draft, and removing listings are hidden from public search (FR-12)."""
         return self.status in ['available', 'under_offer']
-
-    def save(self, *args, **kwargs):
-        from django.core.cache import cache
-        cache.clear()
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        from django.core.cache import cache
-        cache.clear()
-        super().delete(*args, **kwargs)
 
     def __str__(self):
         return f"{self.title} (₦{self.price:,} {self.price_period}) - {self.status}"
@@ -301,7 +295,7 @@ class LandDetails(models.Model):
 
 class Photo(models.Model):
     listing = models.ForeignKey(Listing, related_name='photos', on_delete=models.CASCADE)
-    file = models.FileField(upload_to='listing_photos/')
+    file = models.ImageField(upload_to='listing_photos/')
     order = models.IntegerField(default=0)
 
     class Meta:

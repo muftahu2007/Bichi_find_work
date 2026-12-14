@@ -9,10 +9,20 @@ const OPTIONS: { value: Category; label: string; hint: string; icon: typeof Home
   { value: "land", label: "Land", hint: "Plots & farmland", icon: Trees },
 ];
 
-export function CategoryPicker({ value, onChange }: { value: Category; onChange: (c: Category) => void }) {
+export function CategoryPicker({
+  value,
+  onChange,
+}: {
+  value: Category;
+  onChange: (c: Category) => void;
+}) {
   const t = useT();
   return (
-    <div role="radiogroup" aria-label={t("Property category")} className="grid grid-cols-3 gap-2 sm:gap-3">
+    <div
+      role="radiogroup"
+      aria-label={t("Property category")}
+      className="grid grid-cols-3 gap-2 sm:gap-3"
+    >
       {OPTIONS.map(({ value: v, label, hint, icon: Icon }) => {
         const active = v === value;
         return (
@@ -36,7 +46,14 @@ export function CategoryPicker({ value, onChange }: { value: Category; onChange:
             )}
             <Icon className="h-7 w-7" />
             <span className="text-base font-bold">{t(label)}</span>
-            <span className={cn("hidden text-xs sm:block", active ? "text-primary-foreground/85" : "text-muted-foreground")}>{t(hint)}</span>
+            <span
+              className={cn(
+                "hidden text-xs sm:block",
+                active ? "text-primary-foreground/85" : "text-muted-foreground",
+              )}
+            >
+              {t(hint)}
+            </span>
           </button>
         );
       })}

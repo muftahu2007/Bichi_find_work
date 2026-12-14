@@ -21,16 +21,25 @@ describe("myContacts rule", () => {
   });
   it("keeps at most the newest entries", () => {
     let l: ReturnType<typeof addMyContact> = [];
-    for (let i = 0; i < MY_CONTACTS_MAX + 5; i++) l = addMyContact(l, { listingId: "p" + i, channel: "call", at: new Date(i).toISOString() });
+    for (let i = 0; i < MY_CONTACTS_MAX + 5; i++)
+      l = addMyContact(l, { listingId: "p" + i, channel: "call", at: new Date(i).toISOString() });
     expect(l).toHaveLength(MY_CONTACTS_MAX);
     expect(l[l.length - 1]?.listingId).toBe("p" + (MY_CONTACTS_MAX + 4));
   });
 });
 
 describe("saved list", () => {
-  const pub = { ...LISTINGS[0], id: "a", status: "published", availability: "available" } as Listing;
+  const pub = {
+    ...LISTINGS[0],
+    id: "a",
+    status: "published",
+    availability: "available",
+  } as Listing;
   it("keeps hidden or removed saved listings as 'no longer available' instead of dropping them", () => {
-    const r = splitSaved(["a", "b", "c", "gone"], [pub, { ...pub, id: "b", availability: "taken" }, { ...pub, id: "c", status: "unpublished" }]);
+    const r = splitSaved(
+      ["a", "b", "c", "gone"],
+      [pub, { ...pub, id: "b", availability: "taken" }, { ...pub, id: "c", status: "unpublished" }],
+    );
     expect(r.visible.map((l) => l.id)).toEqual(["a"]);
     expect(r.gone.map((g) => g.id)).toEqual(["b", "c", "gone"]);
   });

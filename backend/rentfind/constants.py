@@ -25,3 +25,8 @@ MAX_RESET_LINKS_PER_HOUR = 3
 # Photo limits per listing (FR-14).
 MIN_PHOTOS = 1
 MAX_PHOTOS = 10
+MAX_PHOTO_SIZE_BYTES = 8 * 1024 * 1024  # 8 MB
+ALLOWED_IMAGE_FORMATS = ('JPEG', 'PNG', 'WEBP')
+
+# Listing field length limits (matching model fields).
+MAX_TITLE_LENGTH = 255

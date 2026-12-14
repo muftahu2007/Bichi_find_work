@@ -3,7 +3,19 @@ import { landSize, migrateLand, validatePlotSize } from "./land";
 import { LISTINGS } from "./data";
 import { draftToListing, EMPTY_DRAFT, validate } from "@/components/rf/ListingForm";
 
-const base = { ...EMPTY_DRAFT, category: "land" as const, deal: "sale" as const, title: "Two plots", price: "100", ward: "Bichi", areaName: "Zango", landmark: "Market", description: "Land near the central market.", images: ["x"], ownerAuthorized: true };
+const base = {
+  ...EMPTY_DRAFT,
+  category: "land" as const,
+  deal: "sale" as const,
+  title: "Two plots",
+  price: "100",
+  ward: "Bichi",
+  areaName: "Zango",
+  landmark: "Market",
+  description: "Land near the central market.",
+  images: ["x"],
+  ownerAuthorized: true,
+};
 const ok = { wards: ["Bichi"], areas: ["Zango"] };
 
 describe("land plot size (free text)", () => {
@@ -26,12 +38,28 @@ describe("land plot size (free text)", () => {
     expect("area" in l).toBe(false);
   });
   it("demo land listings use the new sizes", () => {
-    const sizes = Object.fromEntries(LISTINGS.filter((l) => l.category === "land").map((l) => [l.id, l.plotText]));
-    expect(sizes).toEqual({ l9: "1 plot", l10: "2 plots", l11: "1 acre", l12: "Half plot", l15: "1 plot, 50 × 100 feet" });
+    const sizes = Object.fromEntries(
+      LISTINGS.filter((l) => l.category === "land").map((l) => [l.id, l.plotText]),
+    );
+    expect(sizes).toEqual({
+      l9: "1 plot",
+      l10: "2 plots",
+      l11: "1 acre",
+      l12: "Half plot",
+      l15: "1 plot, 50 × 100 feet",
+    });
   });
   it("migrates old stored plot fields and removes them", () => {
-    const m = migrateLand({ category: "land", plotSize: "1 plot", plotCount: 2, plotDimensions: ["50 x 50"], dimensionUnit: "feet" }) as Record<string, unknown>;
+    const m = migrateLand({
+      category: "land",
+      plotSize: "1 plot",
+      plotCount: 2,
+      plotDimensions: ["50 x 50"],
+      dimensionUnit: "feet",
+    }) as Record<string, unknown>;
     expect(m["plotText"]).toBe("2 plots, 50 x 50 feet");
-    expect(["plotSize", "plotCount", "plotDimensions", "dimensionUnit"].some((k) => k in m)).toBe(false);
+    expect(["plotSize", "plotCount", "plotDimensions", "dimensionUnit"].some((k) => k in m)).toBe(
+      false,
+    );
   });
 });

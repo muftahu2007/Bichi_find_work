@@ -19,17 +19,34 @@ export const bi = (t: Bi) => `${t.en} / ${t.ha}`;
 export function ErrorBox({ error }: { error: Bi | null }) {
   if (!error) return null;
   return (
-    <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">
+    <div
+      role="alert"
+      className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive"
+    >
       <B t={error} />
     </div>
   );
 }
 
-export function SecretInput({ label, value, onChange, pin, id }: { label: Bi; value: string; onChange: (v: string) => void; pin?: boolean; id: string }) {
+export function SecretInput({
+  label,
+  value,
+  onChange,
+  pin,
+  id,
+}: {
+  label: Bi;
+  value: string;
+  onChange: (v: string) => void;
+  pin?: boolean;
+  id: string;
+}) {
   const [show, setShow] = useState(false);
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-semibold"><B t={label} /></label>
+      <label htmlFor={id} className="mb-1 block text-sm font-semibold">
+        <B t={label} />
+      </label>
       <div className="relative">
         <input
           id={id}
@@ -40,7 +57,9 @@ export function SecretInput({ label, value, onChange, pin, id }: { label: Bi; va
           maxLength={pin ? 6 : 80}
           autoComplete="off"
           value={value}
-          onChange={(e) => onChange(pin ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value)}
+          onChange={(e) =>
+            onChange(pin ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value)
+          }
         />
         <button
           type="button"
@@ -55,14 +74,31 @@ export function SecretInput({ label, value, onChange, pin, id }: { label: Bi; va
   );
 }
 
-export function QuestionSelect({ value, onChange, id }: { value: number | null; onChange: (q: number | null) => void; id: string }) {
+export function QuestionSelect({
+  value,
+  onChange,
+  id,
+}: {
+  value: number | null;
+  onChange: (q: number | null) => void;
+  id: string;
+}) {
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-semibold"><B t={{ en: "Security question", ha: "Tambayar tsaro" }} /></label>
-      <select id={id} className="input-base" value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+      <label htmlFor={id} className="mb-1 block text-sm font-semibold">
+        <B t={{ en: "Security question", ha: "Tambayar tsaro" }} />
+      </label>
+      <select
+        id={id}
+        className="input-base"
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
+      >
         <option value="">— Choose / Zaɓi —</option>
         {Object.entries(QUESTIONS).map(([k, q]) => (
-          <option key={k} value={k}>{q.en} / {q.ha}</option>
+          <option key={k} value={k}>
+            {q.en} / {q.ha}
+          </option>
         ))}
       </select>
     </div>
@@ -76,11 +112,18 @@ export function Countdown({ until, onDone }: { until: number; onDone?: () => voi
     return () => clearInterval(t);
   }, []);
   const left = Math.max(0, until - now);
-  useEffect(() => { if (left === 0) onDone?.(); }, [left, onDone]);
+  useEffect(() => {
+    if (left === 0) onDone?.();
+  }, [left, onDone]);
   const h = Math.floor(left / 3600_000);
   const m = Math.floor((left % 3600_000) / 60_000);
   const s = Math.floor((left % 60_000) / 1000);
-  return <strong className="tabular-nums">{h ? `${h}:` : ""}{String(m).padStart(2, "0")}:{String(s).padStart(2, "0")}</strong>;
+  return (
+    <strong className="tabular-nums">
+      {h ? `${h}:` : ""}
+      {String(m).padStart(2, "0")}:{String(s).padStart(2, "0")}
+    </strong>
+  );
 }
 
 /**

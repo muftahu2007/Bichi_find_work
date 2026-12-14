@@ -2,10 +2,15 @@ import { describe, expect, it, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", async () => {
-  const actual = await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
+  const actual =
+    await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
   return {
     ...actual,
-    Link: ({ children, to, ...props }: any) => (
+    Link: ({
+      children,
+      to,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string }) => (
       <a href={String(to)} {...props}>
         {children}
       </a>
@@ -25,11 +30,19 @@ describe("production listing & draft workflow", () => {
       const mem = new Map<string, string>();
       const storage = {
         getItem: (k: string) => mem.get(k) ?? null,
-        setItem: (k: string, v: string) => { mem.set(k, String(v)); },
-        removeItem: (k: string) => { mem.delete(k); },
-        clear: () => { mem.clear(); },
+        setItem: (k: string, v: string) => {
+          mem.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          mem.delete(k);
+        },
+        clear: () => {
+          mem.clear();
+        },
         key: (i: number) => Array.from(mem.keys())[i] ?? null,
-        get length() { return mem.size; },
+        get length() {
+          return mem.size;
+        },
       };
       vi.stubGlobal("localStorage", storage);
       Object.defineProperty(window, "localStorage", { value: storage, configurable: true });
@@ -61,7 +74,7 @@ describe("production listing & draft workflow", () => {
           description: "A 3 bedroom bungalow that's spacious and ready.",
         }}
         onSave={onSave}
-      />
+      />,
     );
 
     await waitFor(() => expect(api.public.getLocations).toHaveBeenCalled());
@@ -75,9 +88,11 @@ describe("production listing & draft workflow", () => {
   });
 
   it("resolves relative /media/ URLs against backend origin and preserves full URLs", () => {
-    expect(resolveMediaUrl("/media/listing_photos/a.jpg")).toBe("http://localhost:8000/media/listing_photos/a.jpg");
+    expect(resolveMediaUrl("/media/listing_photos/a.jpg")).toBe(
+      "http://localhost:8000/media/listing_photos/a.jpg",
+    );
     expect(resolveMediaUrl("https://res.cloudinary.com/demo/image/upload/a.jpg")).toBe(
-      "https://res.cloudinary.com/demo/image/upload/a.jpg"
+      "https://res.cloudinary.com/demo/image/upload/a.jpg",
     );
   });
 
@@ -110,7 +125,7 @@ describe("production listing & draft workflow", () => {
         status: "draft",
         createdAt: "2026-12-02",
       },
-      "RF-001"
+      "RF-001",
     );
 
     expect(ok).toBe(true);
@@ -143,7 +158,7 @@ describe("production listing & draft workflow", () => {
         status: "draft",
         createdAt: "2026-12-02",
       },
-      "RF-004"
+      "RF-004",
     );
 
     expect(ok).toBe(false);
@@ -173,7 +188,7 @@ describe("production listing & draft workflow", () => {
       },
       2,
       5,
-      { isPatch: true }
+      { isPatch: true },
     );
 
     expect(fd.get("status")).toBe("draft");

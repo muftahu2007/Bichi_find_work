@@ -1,4 +1,11 @@
-import { createFileRoute, Link, notFound, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  notFound,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "@tanstack/react-router";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/rf/Shell";
@@ -56,24 +63,40 @@ function AgentLayout() {
     if (target) navigate({ to: target, replace: true });
   }, [ready, suspended, target, v, navigate]);
 
-  if (!ready || target) return <Page><p className="text-muted-foreground">Loading… / Ana lodawa…</p></Page>;
+  if (!ready || target)
+    return (
+      <Page>
+        <p className="text-muted-foreground">Loading… / Ana lodawa…</p>
+      </Page>
+    );
 
   const inPortal = v && !v.acc.mustChangePin;
   const tab = "rounded-md px-3 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted";
-  const active = { className: "rounded-md px-3 py-2 text-sm font-semibold bg-primary-soft text-primary" };
+  const active = {
+    className: "rounded-md px-3 py-2 text-sm font-semibold bg-primary-soft text-primary",
+  };
   return (
     <Page>
       {v && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="font-bold">{v.agent.name} <span className="text-sm font-normal text-muted-foreground">· {v.agent.code}</span></p>
+          <p className="font-bold">
+            {v.agent.name}{" "}
+            <span className="text-sm font-normal text-muted-foreground">· {v.agent.code}</span>
+          </p>
           <LogoutButton />
         </div>
       )}
       {inPortal && (
         <nav className="mb-5 flex flex-wrap gap-1 border-b pb-3" aria-label="Agent portal">
-          <Link to="/agent/listings" className={tab} activeProps={active}>My listings / Kadarorina</Link>
-          <Link to="/agent/enquiries" className={tab} activeProps={active}>Enquiries / Tambayoyi</Link>
-          <Link to="/agent/security" className={tab} activeProps={active}>Security / Tsaro</Link>
+          <Link to="/agent/listings" className={tab} activeProps={active}>
+            My listings / Kadarorina
+          </Link>
+          <Link to="/agent/enquiries" className={tab} activeProps={active}>
+            Enquiries / Tambayoyi
+          </Link>
+          <Link to="/agent/security" className={tab} activeProps={active}>
+            Security / Tsaro
+          </Link>
         </nav>
       )}
       <Outlet />

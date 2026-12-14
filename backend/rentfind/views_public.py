@@ -8,6 +8,8 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny
 
 from django.core.cache import cache
+from .cache_utils import listings_version
+from .utils import as_int, as_str
 from .models import Listing, Ward, Area, AgentProfile, Enquiry, OrganizationSetting
 from .serializers import (
     PublicListingListSerializer,
@@ -29,7 +31,8 @@ class PublicListingListView(APIView):
 
     def get(self, request):
         # Micro-cache: Serve matching searches from RAM for 30s under peak load (NFR-01)
-        cache_key = f"public_listings_{request.GET.urlencode()}"
+        ver = listings_version()
+        cache_key = f"public_listings_v{ver}_{request.GET.urlencode()}"
         cached = cache.get(cache_key)
         if cached is not None:
             data, headers = cached
@@ -45,43 +48,47 @@ class PublicListingListView(APIView):
             'ward', 'area', 'agent', 'agent__agent_profile'
         ).prefetch_related('photos')
 
-        category = request.query_params.get('category')
+        category = as_str(request.query_params.get('category'))
         if category:
             qs = qs.filter(category=category)
 
-        listing_type = request.query_params.get('listing_type')
+        listing_type = as_str(request.query_params.get('listing_type'))
         if listing_type:
             qs = qs.filter(listing_type=listing_type)
 
-        ward_id = request.query_params.get('ward')
-        if ward_id:
+        raw_ward = request.query_params.get('ward')
+        if raw_ward:
+            ward_id = as_int(raw_ward)
+            if ward_id is None:
+                return Response({'detail': 'Invalid ward parameter.'}, status=status.HTTP_400_BAD_REQUEST)
             qs = qs.filter(ward_id=ward_id)
 
-        area_id = request.query_params.get('area')
-        if area_id:
+        raw_area = request.query_params.get('area')
+        if raw_area:
+            area_id = as_int(raw_area)
+            if area_id is None:
+                return Response({'detail': 'Invalid area parameter.'}, status=status.HTTP_400_BAD_REQUEST)
             qs = qs.filter(area_id=area_id)
 
-        price_period = request.query_params.get('price_period')
+        price_period = as_str(request.query_params.get('price_period'))
         if price_period:
             qs = qs.filter(price_period=price_period)
 
         # Price range applies within the chosen price period (FR-17)
-        price_min = request.query_params.get('price_min') or request.query_params.get('min_price')
-        if price_min:
-            try:
-                qs = qs.filter(price__gte=int(price_min))
-            except ValueError:
-                pass
+        price_min_raw = request.query_params.get('price_min') or request.query_params.get('min_price')
+        if price_min_raw:
+            price_min = as_int(price_min_raw)
+            if price_min is not None:
+                qs = qs.filter(price__gte=price_min)
 
-        price_max = request.query_params.get('price_max') or request.query_params.get('max_price')
-        if price_max:
-            try:
-                qs = qs.filter(price__lte=int(price_max))
-            except ValueError:
-                pass
+        price_max_raw = request.query_params.get('price_max') or request.query_params.get('max_price')
+        if price_max_raw:
+            price_max = as_int(price_max_raw)
+            if price_max is not None:
+                qs = qs.filter(price__lte=price_max)
 
         # Keyword search matches title, description, and area name (FR-18)
-        keyword = request.query_params.get('keyword') or request.query_params.get('search')
+        keyword = as_str(request.query_params.get('keyword') or request.query_params.get('search'))
         if keyword:
             qs = qs.filter(
                 Q(title__icontains=keyword) |
@@ -90,7 +97,7 @@ class PublicListingListView(APIView):
             )
 
         # Sorting: newest, price_asc, price_desc (within price period) (FR-20)
-        sort_by = request.query_params.get('sort', 'newest')
+        sort_by = as_str(request.query_params.get('sort', 'newest'), 'newest')
         if sort_by == 'price_asc':
             qs = qs.order_by('price')
         elif sort_by == 'price_desc':
@@ -99,15 +106,8 @@ class PublicListingListView(APIView):
             qs = qs.order_by('-created_at')
 
         # Pagination: default 20 listings per page, max 50 (ADR-04 for NFR-01)
-        try:
-            page = max(int(request.query_params.get('page', 1)), 1)
-        except (ValueError, TypeError):
-            page = 1
-
-        try:
-            limit = min(max(int(request.query_params.get('limit', 20)), 1), 50)
-        except (ValueError, TypeError):
-            limit = 20
+        page = max(as_int(request.query_params.get('page'), 1), 1)
+        limit = min(max(as_int(request.query_params.get('limit'), 20), 1), 50)
 
         # M2 FIX: Removed ?all=true bypass — it allowed any public user to dump the
         # entire listing database in one request, defeating pagination and caching.
@@ -140,7 +140,8 @@ class PublicListingDetailView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, pk):
-        cache_key = f"public_listing_detail_{pk}"
+        ver = listings_version()
+        cache_key = f"public_listing_detail_v{ver}_{pk}"
         cached = cache.get(cache_key)
         if cached is not None:
             resp = Response(cached, status=status.HTTP_200_OK)
@@ -186,11 +187,25 @@ class PublicSavedListingsCheckView(APIView):
         if not isinstance(ids, list):
             return Response({'detail': 'listing_ids must be a list.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        listings = Listing.objects.filter(id__in=ids)
+        # Cap at 100 IDs and ignore non-integer items safely
+        valid_ids = []
+        for raw_id in ids[:100]:
+            parsed = as_int(raw_id)
+            if parsed is not None:
+                valid_ids.append(parsed)
+
+        listings = (
+            Listing.objects.filter(id__in=valid_ids)
+            .select_related(
+                'ward', 'area', 'agent', 'agent__agent_profile',
+                'house_details', 'shop_details', 'land_details',
+            )
+            .prefetch_related('photos')
+        )
         listing_map = {l.id: l for l in listings}
 
         result = []
-        for lid in ids:
+        for lid in valid_ids:
             l = listing_map.get(lid)
             if not l or l.status not in ['available', 'under_offer']:
                 result.append({
@@ -200,6 +215,7 @@ class PublicSavedListingsCheckView(APIView):
                     'message_ha': "Ba ta nan yanzu"
                 })
             else:
+                first_photo = next(iter(l.photos.all()), None)
                 result.append({
                     'id': l.id,
                     'is_available': True,
@@ -209,7 +225,7 @@ class PublicSavedListingsCheckView(APIView):
                     'price_period': l.price_period,
                     'ward_name': l.ward.name,
                     'area_name': l.area.name,
-                    'thumbnail': l.photos.first().file.url if l.photos.exists() and l.photos.first().file else None
+                    'thumbnail': first_photo.file.url if first_photo and first_photo.file else None
                 })
 
         return Response(result, status=status.HTTP_200_OK)
@@ -224,20 +240,29 @@ class PublicEnquiryCreateView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        listing_id = request.data.get('listing_id')
-        method = (request.data.get('contact_method') or 'call').lower()
+        listing_id = as_int(request.data.get('listing_id'))
+        if listing_id is None:
+            return Response({'detail': 'Valid listing_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        method = as_str(request.data.get('contact_method'), 'call').lower() or 'call'
 
         if method not in ['call', 'whatsapp', 'association']:
             return Response({'detail': 'Invalid contact method.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        listing = Listing.objects.filter(pk=listing_id).first()
+        listing = Listing.objects.select_related('agent').filter(
+            pk=listing_id,
+            status__in=['available', 'under_offer']
+        ).first()
         if not listing:
             return Response({'detail': 'Listing not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-        # Seeker browser fingerprint (IP + User-Agent)
-        ip = request.META.get('REMOTE_ADDR', '')
+        # Always hash fingerprint server-side; never trust raw client value.
+        xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        ip = xff.split(',')[0].strip() if xff else request.META.get('REMOTE_ADDR', '')
         ua = request.META.get('HTTP_USER_AGENT', '')
-        client_fingerprint = request.data.get('fingerprint') or hashlib.sha256(f"{ip}:{ua}".encode()).hexdigest()
+        raw_fp = request.data.get('fingerprint')
+        fp_source = str(raw_fp if isinstance(raw_fp, str) and raw_fp.strip() else f"{ip}:{ua}")[:256]
+        client_fingerprint = hashlib.sha256(fp_source.encode('utf-8', errors='ignore')).hexdigest()
 
         # If agent is suspended, map to association (AT-180)
         final_method = 'association' if (listing.agent.status == 'suspended' or method == 'association') else method
@@ -274,7 +299,8 @@ class PublicAgentLookupView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, agent_id):
-        cache_key = f"public_agent_lookup_{agent_id.strip().upper()}"
+        ver = listings_version()
+        cache_key = f"public_agent_lookup_v{ver}_{agent_id.strip().upper()}"
         cached = cache.get(cache_key)
         if cached is not None:
             resp = Response(cached, status=status.HTTP_200_OK)

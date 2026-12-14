@@ -42,6 +42,8 @@ describe("area and price period filters", () => {
   it("area filter matches listing areaName", () => {
     const l = { ...L2[0]!, ward: "W", areaName: "A1" };
     const other = { ...L2[0]!, id: "x", ward: "W", areaName: "A2" };
-    expect(af2([l, other], pf2({ category: l.category, ward: "W", area: "A1" })).map((x) => x.id)).toEqual([l.id]);
+    expect(
+      af2([l, other], pf2({ category: l.category, ward: "W", area: "A1" })).map((x) => x.id),
+    ).toEqual([l.id]);
   });
 });

@@ -1,7 +1,12 @@
+import hashlib
+import hmac
 import re
 import secrets
 import unicodedata
+from django.conf import settings
 from django.contrib.auth.hashers import make_password, check_password
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 
 # Fixed bilingual security questions from FR-51
 SECURITY_QUESTIONS = [
@@ -99,9 +104,9 @@ def validate_pin_rules(pin: str, current_pin_or_hash: str = None) -> tuple[bool,
 
 
 def validate_admin_password(password: str, username: str = "", current_password_hash: str = None) -> tuple[bool, str]:
-    """Validate administrator password according to FR-40 and FR-55."""
-    if not password or len(password) < 8:
-        return False, "Password must be at least 8 characters long."
+    """Validate administrator password according to FR-40, FR-55, and Django validators."""
+    if not password or not isinstance(password, str) or len(password) < 10:
+        return False, "Password must be at least 10 characters long."
     
     lower_pwd = password.lower()
     if username and username.lower() in lower_pwd:
@@ -109,6 +114,11 @@ def validate_admin_password(password: str, username: str = "", current_password_
     
     if lower_pwd in COMMON_PASSWORDS:
         return False, "Password is too common. Choose a stronger password."
+
+    try:
+        validate_password(password)
+    except ValidationError as exc:
+        return False, " ".join(exc.messages)
     
     if current_password_hash:
         try:
@@ -136,8 +146,10 @@ def normalize_security_answer(answer: str) -> str:
 def get_deterministic_fake_question_id(phone: str) -> int:
     """
     For non-existent, uninitialized or suspended numbers on Forgot PIN screen,
-    return a deterministic question (1 to 5) so the screen does not leak
-    account status or existence (FR-41a step 2).
+    return a deterministic question (1 to 5) derived via HMAC-SHA256 using
+    SECRET_KEY so the screen does not leak account status or existence.
     """
-    total = sum(ord(c) for c in (phone or "08000000000"))
-    return (total % 5) + 1
+    key = (settings.SECRET_KEY or "fallback-key").encode("utf-8")
+    msg = (phone or "08000000000").encode("utf-8")
+    digest = hmac.new(key, msg, hashlib.sha256).digest()
+    return (digest[0] % 5) + 1

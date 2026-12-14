@@ -62,18 +62,30 @@ function MyEnquiries() {
 
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-extrabold"><B t={{ en: "My enquiries", ha: "Tambayoyina" }} /></h1>
+      <h1 className="mb-4 text-2xl font-extrabold">
+        <B t={{ en: "My enquiries", ha: "Tambayoyina" }} />
+      </h1>
       {rows.length === 0 ? (
-        <EmptyState icon={MessageSquare} title="No enquiries yet / Babu tambaya tukuna" text="Contacts from buyers and renters appear here. / Masu tuntuɓa za su bayyana a nan." />
+        <EmptyState
+          icon={MessageSquare}
+          title="No enquiries yet / Babu tambaya tukuna"
+          text="Contacts from buyers and renters appear here. / Masu tuntuɓa za su bayyana a nan."
+        />
       ) : (
         <>
           <div className="card-base mb-4 p-4">
-            <p className="mb-2 text-sm font-semibold text-muted-foreground">{t("Enquiries per listing")}</p>
+            <p className="mb-2 text-sm font-semibold text-muted-foreground">
+              {t("Enquiries per listing")}
+            </p>
             <ul className="space-y-1">
               {summary.map((l) => (
                 <li key={l.id} className="flex items-center justify-between gap-2 text-sm">
                   <span className="min-w-0 truncate font-medium">{l.title}</span>
-                  <span className="rounded-md bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">{(counts.get(l.id) ?? 0) === 1 ? t("1 enquiry") : t("{n} enquiries", { n: counts.get(l.id) ?? 0 })}</span>
+                  <span className="rounded-md bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">
+                    {(counts.get(l.id) ?? 0) === 1
+                      ? t("1 enquiry")
+                      : t("{n} enquiries", { n: counts.get(l.id) ?? 0 })}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -82,12 +94,19 @@ function MyEnquiries() {
             {rows.map((e) => {
               const l = listings.find((x) => x.id === e.listingId);
               const Icon = CH[e.channel].icon;
-              const label = e.channel === "association" ? t("via association") : e.channel === "call" ? "Call / Kira" : "WhatsApp";
+              const label =
+                e.channel === "association"
+                  ? t("via association")
+                  : e.channel === "call"
+                    ? "Call / Kira"
+                    : "WhatsApp";
               return (
                 <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 p-4">
                   <p className="font-semibold">{l?.title ?? titles[e.listingId] ?? t("Listing")}</p>
                   <span className="text-sm text-muted-foreground">{e.at.slice(0, 10)}</span>
-                  <span className="flex items-center gap-1 text-sm font-semibold text-primary"><Icon className="h-4 w-4" /> {label}</span>
+                  <span className="flex items-center gap-1 text-sm font-semibold text-primary">
+                    <Icon className="h-4 w-4" /> {label}
+                  </span>
                 </div>
               );
             })}

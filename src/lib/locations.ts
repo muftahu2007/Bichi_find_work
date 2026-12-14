@@ -56,7 +56,11 @@ const subscribe = (cb: () => void) => {
 };
 
 export function usePublicLocations(): LocationsState {
-  const snap = useSyncExternalStore(subscribe, () => state, () => initial);
+  const snap = useSyncExternalStore(
+    subscribe,
+    () => state,
+    () => initial,
+  );
   useEffect(() => {
     if (!snap.loaded) {
       void refreshPublicLocations();
