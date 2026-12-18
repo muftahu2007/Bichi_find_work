@@ -10,6 +10,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend ./backend
 
-RUN python backend/manage.py collectstatic --noinput
+RUN DJANGO_SECRET_KEY=build-only-collectstatic-placeholder python backend/manage.py collectstatic --noinput
 
 CMD ["sh", "-c", "python backend/manage.py migrate --noinput && gunicorn rentfind_backend.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 2 --timeout 120 --chdir backend"]
