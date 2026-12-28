@@ -15,7 +15,12 @@ if (_isProd && !_envApiUrl) {
   throw new Error("VITE_API_URL must be set in production builds.");
 }
 
-export const API_BASE_URL = _envApiUrl || "http://localhost:8000/api";
+function normalizeApiBaseUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim().replace(/\/+$/, "");
+  return /\/api$/i.test(trimmed) ? trimmed : `${trimmed}/api`;
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(_envApiUrl || "http://localhost:8000/api");
 
 export function resolveMediaUrl(url: string | null | undefined): string {
   if (!url) return "";
