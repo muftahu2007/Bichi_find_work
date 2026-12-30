@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Pencil, Plus, Send, UserRoundX, X } from "lucide-react";
+import { Pencil, Plus, Search, Send, UserRoundX, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmAction } from "@/components/rf/Shell";
@@ -25,6 +25,7 @@ function AgentsPage() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [once, setOnce] = useState<{ title: string; values: string[] } | null>(null);
+  const [q, setQ] = useState("");
 
   useEffect(() => {
     if (!getToken()) return;
@@ -162,6 +163,14 @@ function AgentsPage() {
     }
   };
 
+  const needle = q.trim().toLowerCase();
+  const filteredAgents = st.agents.filter(
+    (a) =>
+      !needle ||
+      a.name.toLowerCase().includes(needle) ||
+      a.code.toLowerCase().includes(needle),
+  );
+
   return (
     <>
       <Section
@@ -174,6 +183,27 @@ function AgentsPage() {
           )
         }
       >
+        <label className="mb-4 flex items-center gap-2 rounded-lg border bg-card px-3 py-2">
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <input
+            type="search"
+            aria-label="Search agents by name or ID"
+            className="w-full bg-transparent text-sm outline-none"
+            placeholder="Search by agent name or ID (e.g. RF-001)"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {q && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setQ("")}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </label>
         {showForm && (
           <div className="card-base mb-4">
             <AgentForm
@@ -191,7 +221,10 @@ function AgentsPage() {
             />
           </div>
         )}
-        {st.agents.map((a) => {
+        {filteredAgents.length === 0 && needle && (
+          <p className="text-sm text-muted-foreground">No agents match "{q.trim()}".</p>
+        )}
+        {filteredAgents.map((a) => {
           if (editing === a.id)
             return (
               <div key={a.id} className="card-base mb-3">
