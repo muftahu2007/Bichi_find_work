@@ -175,6 +175,7 @@ const HA: Record<string, string> = {
   "Add agent": "Ƙara wakili",
   "Create agent": "Ƙirƙiri wakili",
   "Search by agent name or ID (e.g. RF-001)": "Nemo ta sunan wakili ko lambar ID (misali RF-001)",
+  "Clear search": "Share bincike",
   'No agents match "{q}".': 'Babu wakilin da ya dace da "{q}".',
   "Full name": "Cikakken suna",
   "Phone number": "Lambar waya",
@@ -233,6 +234,48 @@ const HA: Record<string, string> = {
   Copied: "An kwafi",
   Hide: "Ɓoye",
   Show: "Nuna",
+
+  // Admin Wards & Settings extra strings
+  "Ward added": "An ƙara mazaba",
+  "Could not add ward": "Ba a iya ƙara mazaba ba",
+  "Ward renamed": "An sake sunan mazaba",
+  "Could not rename ward": "Ba a iya sake sunan mazaba ba",
+  "Ward reactivated": "An sake kunna mazaba",
+  "Ward deactivated": "An kashe mazaba",
+  "Could not update ward": "Ba a iya sabunta mazaba ba",
+  "Area added": "An ƙara unguwa",
+  "Could not add area": "Ba a iya ƙara unguwa ba",
+  "Area renamed": "An sake sunan unguwa",
+  "Could not rename area": "Ba a iya sake sunan unguwa ba",
+  "Area reactivated": "An sake kunna unguwa",
+  "Area deactivated": "An kashe unguwa",
+  "Could not update area": "Ba a iya sabunta unguwa ba",
+  "Deactivate {name}?": "A kashe {name}?",
+  "Reactivate {name}?": "A sake kunna {name}?",
+  "A deactivated ward cannot be chosen for new listings. Existing listings keep it.":
+    "Ba za a iya zaɓar mazabar da aka kashe don sababbin kadarori ba. Tsofaffin kadarori za su riƙe ta.",
+  "Agents and admins will be able to choose this ward again.":
+    "Wakilai da shugabanni za su iya sake zaɓar wannan mazabar.",
+  "Contact number is required.": "Ana buƙatar lambar tuntuɓa.",
+  "Association number saved": "An ajiye lambar ƙungiya",
+  "Could not save association number": "Ba a iya ajiye lambar ƙungiya ba",
+  "Email changed": "An canza imel",
+  "Could not change email": "Ba a iya canza imel ba",
+  "Your new recovery codes": "Sababbin lambobin cetonka",
+  "Current password incorrect": "Kalmar sirri ta yanzu ba daidai ba ce",
+  "Choose an active administrator": "Zaɓi mai gudanarwa mai aiki",
+  "Recovery codes for the new Super Admin": "Lambobin ceto don sabon Babban Shugaba",
+  "Could not complete handover": "Ba a iya kammala miƙa matsayi ba",
+  "Shown to visitors on listing and agent pages.":
+    "Ana nunawa baƙi a shafukan kadarori da na wakilai.",
+  "Currently set.": "An saita yanzu.",
+  "Not set yet.": "Ba a saita tukuna ba.",
+  "Unused codes:": "Lambobin da ba a yi amfani da su ba:",
+  "of 5. Each code works once. Regenerating deletes the old codes.":
+    "cikin 5. Kowace lamba tana aiki sau ɗaya. Sake ƙirƙira yana goge tsofaffin lambobi.",
+  "You pick an active administrator. Your account is deactivated, the new Super Admin gets 5 fresh recovery codes, and you are signed out.":
+    "Za ka zaɓi mai gudanarwa mai aiki. Za a kashe asusunka, sabon Babban Shugaba zai sami sababbin lambobin ceto 5, kuma za a fitar da kai.",
+  "— Choose an active administrator —": "— Zaɓi mai gudanarwa mai aiki —",
 };
 
 export function translate(lang: Lang, s: string) {

@@ -274,7 +274,7 @@ export function ListingForm({
     setPhotoMsg("");
     const room = MAX_PHOTOS - d.images.length;
     const list = Array.from(files);
-    if (list.length > room) setPhotoMsg(PHOTO_MAX_MSG);
+    if (list.length > room) setPhotoMsg(t(PHOTO_MAX_MSG));
     const added: string[] = [];
     for (const f of list.slice(0, room)) {
       const err = photoFileError(f);

@@ -45,10 +45,10 @@ function WardsPage() {
       await syncBackendWards();
       setErr(null);
       setName("");
-      toast.success("Ward added");
+      toast.success(t("Ward added"));
     } catch (raw_apiErr: unknown) {
       const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
-      setErr(apiErr?.message || "Could not add ward");
+      setErr(apiErr?.message || t("Could not add ward"));
     }
   };
 
@@ -93,10 +93,10 @@ function WardCard({ w }: { w: Ward }) {
       actions.renamePlace("ward", w.name, name.trim());
       setErr(null);
       setEditing(false);
-      toast.success("Ward renamed");
+      toast.success(t("Ward renamed"));
     } catch (raw_apiErr: unknown) {
       const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
-      setErr(apiErr?.message || "Could not rename ward");
+      setErr(apiErr?.message || t("Could not rename ward"));
     }
   };
 
@@ -104,10 +104,10 @@ function WardCard({ w }: { w: Ward }) {
     try {
       await api.admin.updateWard(Number(w.id), { is_active: active });
       await syncBackendWards();
-      toast.success(active ? "Ward reactivated" : "Ward deactivated");
+      toast.success(active ? t("Ward reactivated") : t("Ward deactivated"));
     } catch (raw_apiErr: unknown) {
       const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
-      toast.error(apiErr?.message || "Could not update ward");
+      toast.error(apiErr?.message || t("Could not update ward"));
     }
   };
 
@@ -118,10 +118,10 @@ function WardCard({ w }: { w: Ward }) {
       await syncBackendWards();
       setErr(null);
       setAreaName("");
-      toast.success("Area added");
+      toast.success(t("Area added"));
     } catch (raw_apiErr: unknown) {
       const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
-      setErr(apiErr?.message || "Could not add area");
+      setErr(apiErr?.message || t("Could not add area"));
     }
   };
 
@@ -131,10 +131,10 @@ function WardCard({ w }: { w: Ward }) {
       await syncBackendWards();
       actions.renamePlace("area", current, newName.trim(), w.name);
       setErr(null);
-      toast.success("Area renamed");
+      toast.success(t("Area renamed"));
     } catch (raw_apiErr: unknown) {
       const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
-      setErr(apiErr?.message || "Could not rename area");
+      setErr(apiErr?.message || t("Could not rename area"));
     }
   };
 
@@ -142,10 +142,10 @@ function WardCard({ w }: { w: Ward }) {
     try {
       await api.admin.updateArea(Number(areaId), { is_active: active });
       await syncBackendWards();
-      toast.success(active ? "Area reactivated" : "Area deactivated");
+      toast.success(active ? t("Area reactivated") : t("Area deactivated"));
     } catch (raw_apiErr: unknown) {
       const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
-      toast.error(apiErr?.message || "Could not update area");
+      toast.error(apiErr?.message || t("Could not update area"));
     }
   };
 
@@ -199,11 +199,17 @@ function WardCard({ w }: { w: Ward }) {
             <ConfirmAction
               className="btn-outline text-xs"
               trigger={w.active ? t("Deactivate") : t("Reactivate")}
-              title={w.active ? `Deactivate ${w.name}?` : `Reactivate ${w.name}?`}
+              title={
+                w.active
+                  ? t("Deactivate {name}?", { name: w.name })
+                  : t("Reactivate {name}?", { name: w.name })
+              }
               text={
                 w.active
-                  ? "A deactivated ward cannot be chosen for new listings. Existing listings keep it."
-                  : "Agents and admins will be able to choose this ward again."
+                  ? t(
+                      "A deactivated ward cannot be chosen for new listings. Existing listings keep it.",
+                    )
+                  : t("Agents and admins will be able to choose this ward again.")
               }
               confirmLabel={w.active ? t("Deactivate") : t("Reactivate")}
               onConfirm={() => toggle(!w.active)}

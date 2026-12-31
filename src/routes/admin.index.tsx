@@ -168,6 +168,7 @@ function AgentsPage() {
   const needle = q.trim().toLowerCase();
   const filteredAgents = st.agents.filter(
     (a) =>
+      a.id === editing ||
       !needle ||
       a.name.toLowerCase().includes(needle) ||
       a.code.toLowerCase().includes(needle),
@@ -198,7 +199,7 @@ function AgentsPage() {
           {q && (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={t("Clear search")}
               onClick={() => setQ("")}
               className="text-muted-foreground hover:text-foreground"
             >

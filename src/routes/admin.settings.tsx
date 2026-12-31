@@ -79,7 +79,7 @@ function SettingsPage() {
   const saveAssoc = async (e: React.FormEvent) => {
     e.preventDefault();
     const number = (call || wa).trim();
-    if (!number) return setAssocErr("Contact number is required.");
+    if (!number) return setAssocErr(t("Contact number is required."));
     try {
       await api.admin.setAssociationNumber(number);
       const current = getAdmin();
@@ -88,10 +88,10 @@ function SettingsPage() {
         association: { call: call.trim() || number, whatsapp: wa.trim() || number },
       });
       setAssocErr(null);
-      toast.success("Association number saved");
+      toast.success(t("Association number saved"));
     } catch (raw_err: unknown) {
       const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
-      setAssocErr(err.message || "Could not save association number");
+      setAssocErr(err.message || t("Could not save association number"));
     }
   };
 
@@ -115,10 +115,10 @@ function SettingsPage() {
       if (authUser) setAuthUser({ ...authUser, email: res.email });
       setEmailErr(null);
       setCurPw("");
-      toast.success("Email changed");
+      toast.success(t("Email changed"));
     } catch (raw_err: unknown) {
       const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
-      setEmailErr(err.message || "Could not change email");
+      setEmailErr(err.message || t("Could not change email"));
     }
   };
 
@@ -132,10 +132,10 @@ function SettingsPage() {
       setRegenErr(null);
       setRegenPw("");
       setUnusedCodesCount(res.recovery_codes.length);
-      setOnce({ title: "Your new recovery codes", values: res.recovery_codes });
+      setOnce({ title: t("Your new recovery codes"), values: res.recovery_codes });
     } catch (raw_err: unknown) {
       const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
-      setRegenErr(err.message || "Current password incorrect");
+      setRegenErr(err.message || t("Current password incorrect"));
     }
   };
 
@@ -148,7 +148,7 @@ function SettingsPage() {
 
   const doHandover = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!target) return setHandErr("Choose an active administrator");
+    if (!target) return setHandErr(t("Choose an active administrator"));
     try {
       const res = await api.admin.handover({
         username: hu.trim(),
@@ -157,10 +157,10 @@ function SettingsPage() {
       });
       setHandErr(null);
       setPendingLiveLogout(true);
-      setOnce({ title: "Recovery codes for the new Super Admin", values: res.recovery_codes });
+      setOnce({ title: t("Recovery codes for the new Super Admin"), values: res.recovery_codes });
     } catch (raw_err: unknown) {
       const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
-      setHandErr(err.message || "Could not complete handover");
+      setHandErr(err.message || t("Could not complete handover"));
     }
   };
 
@@ -172,8 +172,8 @@ function SettingsPage() {
         <form onSubmit={saveAssoc} className="card-base mb-4 space-y-3 p-4">
           <p className="font-bold">{t("Association contact number")}</p>
           <p className="text-sm text-muted-foreground">
-            Shown to visitors on listing and agent pages.{" "}
-            {s.association ? "Currently set." : "Not set yet."}
+            {t("Shown to visitors on listing and agent pages.")}{" "}
+            {s.association ? t("Currently set.") : t("Not set yet.")}
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <AField label={t("Call number")}>
@@ -215,8 +215,8 @@ function SettingsPage() {
         <form onSubmit={regen} className="card-base mb-4 space-y-3 p-4">
           <p className="font-bold">{t("Recovery codes")}</p>
           <p className="text-sm text-muted-foreground">
-            Unused codes: <strong>{displayedUnusedCodes}</strong> of 5. Each code works once.
-            Regenerating deletes the old codes.
+            {t("Unused codes:")} <strong>{displayedUnusedCodes}</strong>{" "}
+            {t("of 5. Each code works once. Regenerating deletes the old codes.")}
           </p>
           <PwInput label={t("Current password")} value={regenPw} onChange={setRegenPw} />
           <AError error={regenErr} />
@@ -226,8 +226,9 @@ function SettingsPage() {
         <form onSubmit={doHandover} className="card-base space-y-3 p-4">
           <p className="font-bold">{t("Hand over the Super Admin role")}</p>
           <p className="text-sm text-muted-foreground">
-            You pick an active administrator. Your account is deactivated, the new Super Admin gets
-            5 fresh recovery codes, and you are signed out.
+            {t(
+              "You pick an active administrator. Your account is deactivated, the new Super Admin gets 5 fresh recovery codes, and you are signed out.",
+            )}
           </p>
           <AField label={t("Your username")}>
             <input
@@ -244,7 +245,7 @@ function SettingsPage() {
               value={target}
               onChange={(e) => setTarget(e.target.value)}
             >
-              <option value="">— Choose an active administrator —</option>
+              <option value="">{t("— Choose an active administrator —")}</option>
               {s.admins
                 .filter((a) => a.active && a.role !== "super")
                 .map((a) => (
