@@ -6,6 +6,7 @@ import { ConfirmAction } from "@/components/rf/Shell";
 import { AError, AField, Section, useMe } from "@/components/rf/admin-ui";
 import { assignArea, getAdmin, setAdmin, useAdmin, type Ward } from "@/lib/admin";
 import { clearPublicLocationsCache } from "@/lib/locations";
+import { useT } from "@/lib/i18n";
 import { actions } from "@/lib/store";
 import { api, getToken } from "@/lib/api";
 
@@ -28,6 +29,7 @@ async function syncBackendWards() {
 
 function WardsPage() {
   const s = useAdmin();
+  const t = useT();
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
@@ -51,10 +53,10 @@ function WardsPage() {
   };
 
   return (
-    <Section title="Wards & areas">
+    <Section title={t("Wards & areas")}>
       <form onSubmit={add} className="card-base mb-4 flex flex-wrap items-end gap-3 p-4">
         <AField
-          label="New ward"
+          label={t("Ward name")}
           hint='Duplicates are refused even with different capitals or hyphens ("Sabon Gari" = "Sabon-Gari").'
         >
           <input
@@ -64,7 +66,7 @@ function WardsPage() {
           />
         </AField>
         <button className="btn-primary text-sm">
-          <Plus className="h-4 w-4" /> Add ward
+          <Plus className="h-4 w-4" /> {t("Add ward")}
         </button>
       </form>
       <AError error={err} />
@@ -78,6 +80,7 @@ function WardsPage() {
 
 function WardCard({ w }: { w: Ward }) {
   const [editing, setEditing] = useState(false);
+  const t = useT();
   const [name, setName] = useState(w.name);
   const [areaName, setAreaName] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -156,7 +159,7 @@ function WardCard({ w }: { w: Ward }) {
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-            <button className="btn-primary text-xs">Save</button>
+            <button className="btn-primary text-xs">{t("Save")}</button>
             <button
               type="button"
               className="btn-outline text-xs"
@@ -166,7 +169,7 @@ function WardCard({ w }: { w: Ward }) {
                 setErr(null);
               }}
             >
-              Cancel
+              {t("Cancel")}
             </button>
           </form>
         ) : (
@@ -174,7 +177,7 @@ function WardCard({ w }: { w: Ward }) {
             {w.name}{" "}
             {!w.active && (
               <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">
-                Deactivated
+                {t("Deactivated")}
               </span>
             )}
             <span className="ml-2 text-sm font-normal text-muted-foreground">
@@ -191,18 +194,18 @@ function WardCard({ w }: { w: Ward }) {
                 setName(w.name);
               }}
             >
-              <Pencil className="h-3.5 w-3.5" /> Rename
+              <Pencil className="h-3.5 w-3.5" /> {t("Rename")}
             </button>
             <ConfirmAction
               className="btn-outline text-xs"
-              trigger={w.active ? "Deactivate" : "Reactivate"}
+              trigger={w.active ? t("Deactivate") : t("Reactivate")}
               title={w.active ? `Deactivate ${w.name}?` : `Reactivate ${w.name}?`}
               text={
                 w.active
                   ? "A deactivated ward cannot be chosen for new listings. Existing listings keep it."
                   : "Agents and admins will be able to choose this ward again."
               }
-              confirmLabel={w.active ? "Deactivate" : "Reactivate"}
+              confirmLabel={w.active ? t("Deactivate") : t("Reactivate")}
               onConfirm={() => toggle(!w.active)}
             />
           </div>
@@ -219,17 +222,17 @@ function WardCard({ w }: { w: Ward }) {
             onToggle={() => toggleArea(a.id, !a.active)}
           />
         ))}
-        {w.areas.length === 0 && <li className="text-sm text-muted-foreground">No areas yet.</li>}
+        {w.areas.length === 0 && <li className="text-sm text-muted-foreground">{t("No areas yet.")}</li>}
       </ul>
       <form onSubmit={submitNewArea} className="mt-3 flex items-center gap-2">
         <input
           className="input-base w-56 text-sm"
-          placeholder="Add an area in this ward"
+          placeholder={t("Add an area in this ward")}
           value={areaName}
           onChange={(e) => setAreaName(e.target.value)}
         />
         <button className="btn-outline text-xs">
-          <Plus className="h-3.5 w-3.5" /> Add area
+          <Plus className="h-3.5 w-3.5" /> {t("Add area")}
         </button>
       </form>
     </div>
@@ -248,6 +251,7 @@ function AreaRow({
   onToggle: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const t = useT();
   const [value, setValue] = useState(name);
   if (editing)
     return (
@@ -265,7 +269,7 @@ function AreaRow({
             setEditing(false);
           }}
         >
-          Save
+          {t("Save")}
         </button>
         <button
           type="button"
@@ -284,7 +288,7 @@ function AreaRow({
       <span className={active ? "" : "text-muted-foreground line-through"}>{name}</span>
       {!active && (
         <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">
-          Deactivated
+          {t("Deactivated")}
         </span>
       )}
       <button
@@ -295,14 +299,14 @@ function AreaRow({
           setEditing(true);
         }}
       >
-        <Pencil className="h-3 w-3" /> Rename
+        <Pencil className="h-3 w-3" /> {t("Rename")}
       </button>
       <button
         type="button"
         className="flex items-center gap-1 text-xs font-semibold text-primary"
         onClick={onToggle}
       >
-        <RotateCcw className="h-3 w-3" /> {active ? "Deactivate" : "Reactivate"}
+        <RotateCcw className="h-3 w-3" /> {active ? t("Deactivate") : t("Reactivate")}
       </button>
     </li>
   );

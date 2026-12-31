@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { currentAdmin, useAdmin, type Admin } from "@/lib/admin";
 import { useAuthUser } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 
 export function useMe(): Admin | null {
   useAdmin();
@@ -85,6 +86,7 @@ export function OnceBox({
   values: string[];
   onClose: () => void;
 }) {
+  const t = useT();
   return (
     <div
       role="dialog"
@@ -95,7 +97,7 @@ export function OnceBox({
       <div className="card-base w-full max-w-sm p-5">
         <p className="font-bold">{title}</p>
         <p className="mt-1 text-sm text-warning">
-          Shown once only. Write it down now — it cannot be viewed again.
+          {t("Shown once only. Write it down now — it cannot be viewed again.")}
         </p>
         <div className="mt-3 space-y-2">
           {values.map((v) => (
@@ -106,10 +108,10 @@ export function OnceBox({
               {v}
               <button
                 type="button"
-                aria-label="Copy"
+                aria-label={t("Copy")}
                 onClick={() => {
                   void navigator.clipboard?.writeText(v);
-                  toast.success("Copied");
+                  toast.success(t("Copied"));
                 }}
               >
                 <Copy className="h-4 w-4" />
@@ -118,7 +120,7 @@ export function OnceBox({
           ))}
         </div>
         <button className="btn-primary mt-4 w-full" onClick={onClose}>
-          I have written it down
+          {t("I have written it down")}
         </button>
       </div>
     </div>
@@ -127,13 +129,14 @@ export function OnceBox({
 
 export function SuperOnly({ children }: { children: ReactNode }) {
   const me = useMe();
+  const t = useT();
   if (me?.role !== "super")
     return (
       <div className="card-base mx-auto mt-6 max-w-md p-6 text-center">
         <ShieldAlert className="mx-auto h-10 w-10 text-warning" />
-        <p className="mt-2 text-lg font-bold">Super Admin only</p>
+        <p className="mt-2 text-lg font-bold">{t("Super Admin only")}</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          You do not have permission to open this page.
+          {t("You do not have permission to open this page.")}
         </p>
       </div>
     );

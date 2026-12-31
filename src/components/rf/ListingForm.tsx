@@ -153,12 +153,11 @@ export function validateFields(
   // Without an explicit list no area is choosable: areas must first be assigned to a ward by an admin.
   const okAreas = allowed?.areas ?? [];
   const e: Partial<Record<FieldKey, string>> = {};
-  if (d.deal !== "rent" && d.deal !== "sale") e.deal = "Choose Rent or Sale / Zaɓi Haya ko Sayarwa";
+  if (d.deal !== "rent" && d.deal !== "sale") e.deal = "Choose Rent or Sale";
   if (d.title.trim().length < 5) e.title = "Title needs at least 5 characters.";
   if (!(Number(d.price) > 0)) e.price = "Enter a price greater than zero.";
   if (!d.ward || !okWards.includes(d.ward)) e.ward = "Select a ward.";
-  else if (!d.areaName || !okAreas.includes(d.areaName))
-    e.areaName = "Select an area / Zaɓi unguwa";
+  else if (!d.areaName || !okAreas.includes(d.areaName)) e.areaName = "Select an area";
   if (d.landmark.trim().length < 3) e.landmark = "Add a landmark or nearest point.";
   if (d.category === "house" && !(Number(d.beds) > 0)) e.beds = "Enter the number of bedrooms.";
   if (d.category === "shop" && !d.shopType) e.shopType = "Select the commercial type.";
@@ -170,9 +169,7 @@ export function validateFields(
   if (mode === "publish") {
     if (!(d.images?.length > 0)) e.images = PHOTO_MIN_MSG;
     if (d.images.length > MAX_PHOTOS) e.images = PHOTO_MAX_MSG;
-    if (!d.ownerAuthorized)
-      e.ownerAuthorized =
-        "Tick: The owner has authorized this listing / Yi alama: Mai kadarar ya amince";
+    if (!d.ownerAuthorized) e.ownerAuthorized = "Tick: The owner has authorized this listing";
   }
   return e;
 }
@@ -342,22 +339,20 @@ export function ListingForm({
               onChange={(e) => set("price", e.target.value.replace(/\D/g, ""))}
             />
           </Field>
-          <Field label="Period / Lokaci">
+          <Field label={t("Period")}>
             {d.deal === "rent" ? (
               <select
                 className="input-base"
                 value={d.rentPeriod}
                 onChange={(e) => set("rentPeriod", e.target.value as Draft["rentPeriod"])}
               >
-                <option value="year">Per annum / A shekara</option>
-                <option value="month">Per month / A wata</option>
+                <option value="year">{t("Per annum")}</option>
+                <option value="month">{t("Per month")}</option>
               </select>
             ) : (
               <select className="input-base" value="sale" disabled>
                 <option value="sale">
-                  {d.deal === "sale"
-                    ? "Outright sale / Sayarwa gaba ɗaya"
-                    : "Choose Rent or Sale first / Zaɓi Haya ko Sayarwa"}
+                  {d.deal === "sale" ? t("Outright sale") : t("Choose Rent or Sale first")}
                 </option>
               </select>
             )}
@@ -386,7 +381,7 @@ export function ListingForm({
               ))}
             </select>
           </Field>
-          <Field label="Area / Unguwa" error={err("areaName")}>
+          <Field label={t("Area")} error={err("areaName")}>
             <select
               className="input-base"
               value={d.areaName}
@@ -394,9 +389,7 @@ export function ListingForm({
               onChange={(e) => set("areaName", e.target.value)}
             >
               <option value="">
-                {d.ward
-                  ? "Select area… / Zaɓi unguwa…"
-                  : "Choose a ward first / Zaɓi mazaba tukuna"}
+                {d.ward ? t("Select area…") : t("Choose a ward first")}
               </option>
               {areaOpts.map((a) => (
                 <option key={a}>{a}</option>
@@ -404,8 +397,7 @@ export function ListingForm({
             </select>
             {d.ward && (
               <span className="mt-1 block text-xs text-muted-foreground">
-                Area not in the list? Ask an admin to add it. / Babu unguwar? Roƙi shugaba ya ƙara
-                ta.
+                {t("Area not in the list? Ask an admin to add it.")}
               </span>
             )}
           </Field>
@@ -604,7 +596,7 @@ export function ListingForm({
               onChange={(e) => set("ownerAuthorized", e.target.checked)}
             />
             <span>
-              The owner has authorized this listing / Mai kadarar ya amince da wannan tallan{" "}
+              {t("The owner has authorized this listing")}{" "}
               <span className="text-destructive">*</span>
             </span>
           </label>

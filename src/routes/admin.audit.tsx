@@ -2,12 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { getAdmin, setAdmin, useAdmin } from "@/lib/admin";
 import { api, getToken } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { Section } from "@/components/rf/admin-ui";
 
 export const Route = createFileRoute("/admin/audit")({ component: AuditPage });
 
 function AuditPage() {
   const s = useAdmin();
+  const t = useT();
 
   useEffect(() => {
     if (!getToken()) return;
@@ -30,9 +32,9 @@ function AuditPage() {
   }, []);
 
   return (
-    <Section title={`Audit log (${s.audit.length})`}>
+    <Section title={`${t("Audit log")} (${s.audit.length})`}>
       <p className="mb-4 text-sm text-muted-foreground">
-        Newest first. PINs, passwords, answers and codes are never recorded.
+        {t("Newest first. PINs, passwords, answers and codes are never recorded.")}
       </p>
       {s.audit.map((e) => (
         <div
@@ -48,7 +50,7 @@ function AuditPage() {
         </div>
       ))}
       {s.audit.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>
+        <p className="text-sm text-muted-foreground">{t("Nothing recorded yet.")}</p>
       )}
     </Section>
   );

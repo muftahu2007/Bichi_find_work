@@ -68,8 +68,8 @@ function MyEnquiries() {
       {rows.length === 0 ? (
         <EmptyState
           icon={MessageSquare}
-          title="No enquiries yet / Babu tambaya tukuna"
-          text="Contacts from buyers and renters appear here. / Masu tuntuɓa za su bayyana a nan."
+          title={t("No enquiries yet")}
+          text={t("Contacts from buyers and renters appear here.")}
         />
       ) : (
         <>
@@ -98,7 +98,7 @@ function MyEnquiries() {
                 e.channel === "association"
                   ? t("via association")
                   : e.channel === "call"
-                    ? "Call / Kira"
+                    ? t("Call")
                     : "WhatsApp";
               return (
                 <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 p-4">

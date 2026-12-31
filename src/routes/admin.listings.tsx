@@ -8,6 +8,7 @@ import { Section, useMe } from "@/components/rf/admin-ui";
 import { logAudit } from "@/lib/admin";
 import { api, getToken, transformBackendAgent, transformBackendListing } from "@/lib/api";
 import { CATEGORY_LABEL, DEAL_LABEL, formatListingPrice, type Listing } from "@/lib/data";
+import { useT } from "@/lib/i18n";
 import { listingSize } from "@/lib/land";
 import { actions, useStore } from "@/lib/store";
 
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/admin/listings")({ component: ListingsPag
 function ListingsPage() {
   const me = useMe()!;
   const st = useStore();
+  const t = useT();
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(() => Boolean(getToken()));
 
@@ -73,30 +75,32 @@ function ListingsPage() {
   const badge = (l: Listing) =>
     l.status === "published" ? (
       <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">
-        Published
+        {t("Published")}
       </span>
     ) : l.status === "unpublished" ? (
       <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">
-        Unpublished
+        {t("Unpublished")}
       </span>
     ) : (
       <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
-        Draft
+        {t("Draft")}
       </span>
     );
 
   return (
-    <Section title={`Listings (${st.listings.length})`}>
+    <Section title={`${t("Listings")} (${st.listings.length})`}>
       <label className="mb-4 flex items-center gap-2 rounded-lg border bg-card px-3 py-2">
         <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
         <input
           className="w-full bg-transparent text-sm outline-none"
-          placeholder="Search by title, ward or agent"
+          placeholder={t("Search by title, ward or agent")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
       </label>
-      {loading && rows.length === 0 && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {loading && rows.length === 0 && (
+        <p className="text-sm text-muted-foreground">{t("Loading…")}</p>
+      )}
       {rows.map((l) => {
         const agent = findAgent(l);
         const agentLabel = agent
@@ -125,7 +129,7 @@ function ListingsPage() {
               {badge(l)}
               {l.availability === "taken" && (
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
-                  Rented/Sold
+                  {t("Rented/Sold")}
                 </span>
               )}
               {l.status === "published" && (
@@ -133,12 +137,12 @@ function ListingsPage() {
                   className="btn-outline text-xs"
                   trigger={
                     <>
-                      <EyeOff className="h-3.5 w-3.5" /> Unpublish
+                      <EyeOff className="h-3.5 w-3.5" /> {t("Unpublish")}
                     </>
                   }
                   title={`Unpublish "${l.title}"?`}
                   text="Visitors will no longer see this listing. The agent can publish it again."
-                  confirmLabel="Unpublish"
+                  confirmLabel={t("Unpublish")}
                   onConfirm={() => void unpublish(l)}
                 />
               )}
@@ -146,12 +150,12 @@ function ListingsPage() {
                 className="btn-outline text-destructive text-xs"
                 trigger={
                   <>
-                    <Trash2 className="h-3.5 w-3.5" /> Remove
+                    <Trash2 className="h-3.5 w-3.5" /> {t("Remove")}
                   </>
                 }
                 title={`Remove "${l.title}"?`}
                 text="This permanently deletes the listing. You will have 10 seconds to undo."
-                confirmLabel="Remove listing"
+                confirmLabel={t("Remove")}
                 onConfirm={() => remove(l)}
               />
             </div>

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { ListingForm, EMPTY_DRAFT, draftFromListing } from "@/components/rf/ListingForm";
 import { useGuardedAction } from "@/components/rf/portal-ui";
 import { api, getToken, transformBackendListing } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import type { Listing } from "@/lib/data";
 import { buildListingFormData } from "@/lib/listingFormData";
 import { refreshPublicLocations } from "@/lib/locations";
@@ -14,6 +15,7 @@ export const Route = createFileRoute("/agent/listings/$id")({ component: Edit })
 function Edit() {
   const navigate = useNavigate();
   const guard = useGuardedAction();
+  const t = useT();
   const { listings } = useStore();
   const { id } = Route.useParams();
   const local = listings.find((l) => l.id === id);
@@ -44,7 +46,7 @@ function Edit() {
   const editing = remote || local;
 
   if (loading && !editing) {
-    return <p className="text-muted-foreground">Loading… / Ana lodawa…</p>;
+    return <p className="text-muted-foreground">{t("Loading…")}</p>;
   }
 
   return (
@@ -55,16 +57,16 @@ function Edit() {
       editingCreatedAt={editing?.createdAt}
       submitLabel={
         editing?.status === "draft"
-          ? "Publish listing / Wallafa"
+          ? t("Publish listing")
           : editing
-            ? "Save changes / Ajiye"
-            : "Publish listing / Wallafa"
+            ? t("Save changes")
+            : t("Publish listing")
       }
       onSave={async (l) => {
         const me = guard();
         if (!me) return;
         if (l.status !== "draft" && !l.ownerAuthorized) {
-          toast.error("Tick: The owner has authorized this listing");
+          toast.error(t("Tick: The owner has authorized this listing"));
           return;
         }
 
@@ -87,9 +89,7 @@ function Edit() {
           });
           const updated = await api.agent.updateListing(id, formData);
           actions.upsertListing(transformBackendListing(updated), me);
-          toast.success(
-            l.status === "draft" ? "Draft saved / An ajiye daftari" : "Saved / An ajiye",
-          );
+          toast.success(l.status === "draft" ? t("Draft saved") : t("Saved"));
           navigate({ to: "/agent/listings" });
         } catch (raw_err: unknown) {
           const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };

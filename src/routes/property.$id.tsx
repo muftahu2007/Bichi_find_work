@@ -133,7 +133,7 @@ function PropertyPage() {
       <Page>
         <EmptyState
           icon={SearchX}
-          title="This property is no longer available / Wannan kadara ba ta nan yanzu"
+          title={t("This property is no longer available")}
           text=""
           action={
             <Link to="/search" className="btn-primary">
@@ -197,7 +197,9 @@ function PropertyPage() {
       {hidden && (
         <p className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
           {l.availability === "taken"
-            ? "Rented/Sold: hidden from public search. Switch it back to Available to show it again. / An bayar: an ɓoye daga jama'a."
+            ? t(
+                "Rented/Sold: hidden from public search. Switch it back to Available to show it again.",
+              )
             : t("Only you can see this listing. It is hidden from public search.")}
         </p>
       )}

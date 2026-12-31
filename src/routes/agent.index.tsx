@@ -3,12 +3,14 @@ import { LogIn } from "lucide-react";
 import { useState } from "react";
 import { B, Countdown, ErrorBox, SecretInput } from "@/components/rf/portal-ui";
 import type { Bi } from "@/lib/portal";
+import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/")({ component: Login });
 
 function Login() {
   const navigate = useNavigate();
+  const t = useT();
   const [id, setId] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState<Bi | null>(null);
@@ -100,10 +102,10 @@ function Login() {
           <ErrorBox error={error} />
         )}
         <button className="btn-primary w-full" disabled={lockedUntil > Date.now()}>
-          <LogIn className="h-4 w-4" /> Sign in / Shiga
+          <LogIn className="h-4 w-4" /> {t("Sign in")}
         </button>
         <Link to="/agent/forgot" className="block text-center text-sm font-semibold text-primary">
-          Forgot PIN? / Ka manta PIN?
+          {t("Forgot PIN?")}
         </Link>
       </form>
     </div>

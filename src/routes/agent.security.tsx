@@ -9,6 +9,7 @@ import {
   useGuardedAction,
 } from "@/components/rf/portal-ui";
 import { answerError, MSG, newPinError, type Bi } from "@/lib/portal";
+import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/security")({ component: Security });
@@ -46,6 +47,7 @@ function Security() {
 
 function PinForm() {
   const guard = useGuardedAction();
+  const t = useT();
   const [cur, setCur] = useState("");
   const [p1, setP1] = useState("");
   const [p2, setP2] = useState("");
@@ -64,7 +66,7 @@ function PinForm() {
       setCur("");
       setP1("");
       setP2("");
-      toast.success("PIN changed / An canza PIN");
+      toast.success(t("PIN changed"));
     } catch (raw_err: unknown) {
       const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       setError(mapAgentSecurityError(err));
@@ -97,13 +99,14 @@ function PinForm() {
         onChange={setP2}
       />
       <ErrorBox error={error} />
-      <button className="btn-primary w-full">Save / Ajiye</button>
+      <button className="btn-primary w-full">{t("Save")}</button>
     </form>
   );
 }
 
 function QuestionForm() {
   const guard = useGuardedAction();
+  const t = useT();
   const [cur, setCur] = useState("");
   const [q, setQ] = useState<number | null>(null);
   const [a1, setA1] = useState("");
@@ -128,7 +131,7 @@ function QuestionForm() {
       setQ(null);
       setA1("");
       setA2("");
-      toast.success("Question changed / An canza tambaya");
+      toast.success(t("Question changed"));
     } catch (raw_err: unknown) {
       const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       setError(mapAgentSecurityError(err));
@@ -155,7 +158,7 @@ function QuestionForm() {
         onChange={setA2}
       />
       <ErrorBox error={error} />
-      <button className="btn-primary w-full">Save / Ajiye</button>
+      <button className="btn-primary w-full">{t("Save")}</button>
     </form>
   );
 }

@@ -13,6 +13,7 @@ import {
   type AgentInput,
 } from "@/lib/admin";
 import type { Agent } from "@/lib/data";
+import { useT } from "@/lib/i18n";
 import { actions, useStore } from "@/lib/store";
 import { api, getToken, transformBackendAgent, transformBackendListing } from "@/lib/api";
 
@@ -22,6 +23,7 @@ function AgentsPage() {
   const me = useMe()!;
   const s = useAdmin();
   const st = useStore();
+  const t = useT();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [once, setOnce] = useState<{ title: string; values: string[] } | null>(null);
@@ -174,11 +176,11 @@ function AgentsPage() {
   return (
     <>
       <Section
-        title="Agents"
+        title={t("Agents")}
         action={
           !showForm && (
             <button className="btn-primary text-sm" onClick={() => setShowForm(true)}>
-              <Plus className="h-4 w-4" /> Add agent
+              <Plus className="h-4 w-4" /> {t("Add agent")}
             </button>
           )
         }
@@ -187,9 +189,9 @@ function AgentsPage() {
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
           <input
             type="search"
-            aria-label="Search agents by name or ID"
+            aria-label={t("Search by agent name or ID (e.g. RF-001)")}
             className="w-full bg-transparent text-sm outline-none"
-            placeholder="Search by agent name or ID (e.g. RF-001)"
+            placeholder={t("Search by agent name or ID (e.g. RF-001)")}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -215,14 +217,16 @@ function AgentsPage() {
                 email: "",
                 ward: choosableWards(s)[0] ?? "",
               }}
-              submitLabel="Create agent"
+              submitLabel={t("Create agent")}
               onSubmit={create}
               onCancel={() => setShowForm(false)}
             />
           </div>
         )}
         {filteredAgents.length === 0 && needle && (
-          <p className="text-sm text-muted-foreground">No agents match "{q.trim()}".</p>
+          <p className="text-sm text-muted-foreground">
+            {t('No agents match "{q}".', { q: q.trim() })}
+          </p>
         )}
         {filteredAgents.map((a) => {
           if (editing === a.id)
@@ -237,7 +241,7 @@ function AgentsPage() {
                     email: a.email ?? "",
                     ward: a.ward,
                   }}
-                  submitLabel="Save changes"
+                  submitLabel={t("Save changes")}
                   onSubmit={save(a.id, a)}
                   onCancel={() => setEditing(null)}
                 />
@@ -259,37 +263,37 @@ function AgentsPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {a.status === "suspended" && <Badge kind="warn">Suspended</Badge>}
-                  {a.mustChangePin && <Badge>Setup pending</Badge>}
+                  {a.status === "suspended" && <Badge kind="warn">{t("Suspended")}</Badge>}
+                  {a.mustChangePin && <Badge>{t("Setup pending")}</Badge>}
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button className="btn-outline text-xs" onClick={() => setEditing(a.id)}>
-                  <Pencil className="h-3.5 w-3.5" /> Edit
+                  <Pencil className="h-3.5 w-3.5" /> {t("Edit")}
                 </button>
                 {a.status === "active" ? (
                   <ConfirmAction
                     className="btn-outline text-xs"
                     trigger={
                       <>
-                        <UserRoundX className="h-3.5 w-3.5" /> Suspend
+                        <UserRoundX className="h-3.5 w-3.5" /> {t("Suspend")}
                       </>
                     }
                     title={`Suspend ${a.name}?`}
                     text="A suspended agent cannot sign in. Their first-login setup is left untouched."
-                    confirmLabel="Suspend"
+                    confirmLabel={t("Suspend")}
                     onConfirm={() => setStatus(a, "suspended")}
                   />
                 ) : (
                   <button className="btn-outline text-xs" onClick={() => setStatus(a, "active")}>
-                    Reinstate
+                    {t("Reinstate")}
                   </button>
                 )}
                 <ConfirmAction
                   className="btn-outline text-xs"
                   trigger={
                     <>
-                      <Send className="h-3.5 w-3.5" /> New temp PIN
+                      <Send className="h-3.5 w-3.5" /> {t("New temp PIN")}
                     </>
                   }
                   title={`Issue a new temporary PIN for ${a.name}?`}
@@ -301,12 +305,12 @@ function AgentsPage() {
                   className="btn-outline text-destructive text-xs"
                   trigger={
                     <>
-                      <X className="h-3.5 w-3.5" /> Remove
+                      <X className="h-3.5 w-3.5" /> {t("Remove")}
                     </>
                   }
                   title={`Remove ${a.name}?`}
                   text="This also deletes all of that agent's listings. This cannot be undone."
-                  confirmLabel="Remove agent"
+                  confirmLabel={t("Remove")}
                   onConfirm={() => remove(a)}
                 />
               </div>
@@ -353,6 +357,7 @@ function AgentForm({
   onSubmit: (f: AgentInput, setErr: (e: string | null) => void) => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const [f, setF] = useState<AgentInput>(initial);
   const [err, setErr] = useState<string | null>(null);
   const set = (p: Partial<AgentInput>) => setF((x) => ({ ...x, ...p }));
@@ -366,14 +371,14 @@ function AgentForm({
       className="space-y-3 p-4"
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <AField label="Full name">
+        <AField label={t("Full name")}>
           <input
             className="input-base"
             value={f.name}
             onChange={(e) => set({ name: e.target.value })}
           />
         </AField>
-        <AField label="Phone number" hint="Required, must be unique.">
+        <AField label={t("Phone number")} hint={t("Required, must be unique.")}>
           <input
             className="input-base"
             inputMode="tel"
@@ -381,14 +386,14 @@ function AgentForm({
             onChange={(e) => set({ phone: e.target.value })}
           />
         </AField>
-        <AField label="Agent ID">
+        <AField label={t("Agent ID")}>
           <input
             className="input-base"
             value={f.code}
             onChange={(e) => set({ code: e.target.value })}
           />
         </AField>
-        <AField label="Email (optional)">
+        <AField label={t("Email (optional)")}>
           <input
             className="input-base"
             type="email"
@@ -396,7 +401,7 @@ function AgentForm({
             onChange={(e) => set({ email: e.target.value })}
           />
         </AField>
-        <AField label="Ward">
+        <AField label={t("Ward")}>
           <select
             className="input-base"
             value={f.ward}
@@ -414,7 +419,7 @@ function AgentForm({
       <div className="flex gap-2">
         <button className="btn-primary text-sm">{submitLabel}</button>
         <button type="button" className="btn-outline text-sm" onClick={onCancel}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
     </form>

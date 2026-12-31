@@ -3,11 +3,13 @@ import { useState } from "react";
 import { B, Countdown, ErrorBox, SecretInput } from "@/components/rf/portal-ui";
 import { QUESTIONS, type Bi } from "@/lib/portal";
 import { isValidPhone } from "@/lib/auth";
+import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/forgot")({ component: Forgot });
 
 function Forgot() {
+  const t = useT();
   const [phone, setPhone] = useState("");
   const [q, setQ] = useState<number | null>(null);
   const [answer, setAnswer] = useState("");
@@ -95,7 +97,7 @@ function Forgot() {
           }}
         />
         <Link to="/agent" className="btn-primary mt-4 w-full">
-          Sign in / Shiga
+          {t("Sign in")}
         </Link>
       </div>
     );
@@ -120,7 +122,7 @@ function Forgot() {
             />
           </div>
           <ErrorBox error={error} />
-          <button className="btn-primary w-full">Continue / Ci gaba</button>
+          <button className="btn-primary w-full">{t("Continue")}</button>
         </form>
       ) : (
         <form onSubmit={submit} className="card-base mt-4 space-y-4 p-5">
@@ -170,12 +172,12 @@ function Forgot() {
             <ErrorBox error={error} />
           )}
           <button className="btn-primary w-full" disabled={lockedUntil > Date.now()}>
-            Reset PIN / Sake saita PIN
+            {t("Reset PIN")}
           </button>
         </form>
       )}
       <Link to="/agent" className="mt-3 block text-center text-sm font-semibold text-primary">
-        Back to sign in / Koma shiga
+        {t("Back to sign in")}
       </Link>
     </div>
   );

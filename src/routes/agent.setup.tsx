@@ -9,6 +9,7 @@ import {
   useGuardedAction,
 } from "@/components/rf/portal-ui";
 import { answerError, newPinError, type Bi } from "@/lib/portal";
+import { useT } from "@/lib/i18n";
 import { api, getAuthUser, setAuthUser } from "@/lib/api";
 
 export const Route = createFileRoute("/agent/setup")({ component: Setup });
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/agent/setup")({ component: Setup });
 function Setup() {
   const navigate = useNavigate();
   const guard = useGuardedAction();
+  const t = useT();
   const [step, setStep] = useState<1 | 2>(1);
   const [pin, setPin] = useState("");
   const [pin2, setPin2] = useState("");
@@ -50,7 +52,7 @@ function Setup() {
       });
       const user = getAuthUser();
       if (user) setAuthUser({ ...user, mustChangePin: false });
-      toast.success("Setup complete / An gama saiti");
+      toast.success(t("Setup complete"));
       navigate({ to: "/agent/listings" });
     } catch (raw_apiErr: unknown) {
       const apiErr = (raw_apiErr ?? {}) as { status?: number; message?: string; detail?: string };
@@ -67,7 +69,7 @@ function Setup() {
         <B t={{ en: "Set up your account", ha: "Saita asusunka" }} />
       </h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Step {step} of 2 / Mataki {step} cikin 2
+        {t("Step {step} of 2", { step })}
       </p>
       {step === 1 ? (
         <form onSubmit={next} className="card-base mt-4 space-y-4 p-5">
@@ -86,7 +88,7 @@ function Setup() {
             onChange={setPin2}
           />
           <ErrorBox error={error} />
-          <button className="btn-primary w-full">Next / Gaba</button>
+          <button className="btn-primary w-full">{t("Next")}</button>
         </form>
       ) : (
         <form onSubmit={finish} className="card-base mt-4 space-y-4 p-5">
@@ -108,9 +110,9 @@ function Setup() {
                 setStep(1);
               }}
             >
-              Back / Baya
+              {t("Back")}
             </button>
-            <button className="btn-primary flex-1">Finish / Gama</button>
+            <button className="btn-primary flex-1">{t("Finish")}</button>
           </div>
         </form>
       )}

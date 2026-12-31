@@ -12,6 +12,7 @@ import { Page } from "@/components/rf/Shell";
 import { bi, LogoutButton } from "@/components/rf/portal-ui";
 import { MSG, getActiveAgentSession } from "@/lib/portal";
 import { api, setToken, useAuthUser } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { useStoreReady } from "@/lib/store";
 import { isSurfaceEnabled } from "@/lib/surface";
 
@@ -47,6 +48,7 @@ function redirectFor(path: string, signedIn: boolean, mustChange: boolean): stri
 function AgentLayout() {
   const authUser = useAuthUser();
   const ready = useStoreReady();
+  const t = useT();
   const path = norm(useLocation({ select: (l) => l.pathname }));
   const navigate = useNavigate();
   const v = authUser?.role === "agent" ? getActiveAgentSession() : null;
@@ -66,7 +68,7 @@ function AgentLayout() {
   if (!ready || target)
     return (
       <Page>
-        <p className="text-muted-foreground">Loading… / Ana lodawa…</p>
+        <p className="text-muted-foreground">{t("Loading…")}</p>
       </Page>
     );
 
@@ -89,13 +91,13 @@ function AgentLayout() {
       {inPortal && (
         <nav className="mb-5 flex flex-wrap gap-1 border-b pb-3" aria-label="Agent portal">
           <Link to="/agent/listings" className={tab} activeProps={active}>
-            My listings / Kadarorina
+            {t("My listings")}
           </Link>
           <Link to="/agent/enquiries" className={tab} activeProps={active}>
-            Enquiries / Tambayoyi
+            {t("Enquiries")}
           </Link>
           <Link to="/agent/security" className={tab} activeProps={active}>
-            Security / Tsaro
+            {t("Security")}
           </Link>
         </nav>
       )}

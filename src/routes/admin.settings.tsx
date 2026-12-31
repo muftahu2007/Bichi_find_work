@@ -12,6 +12,7 @@ import {
 } from "@/components/rf/admin-ui";
 import { emptyAdmin, getAdmin, setAdmin, useAdmin } from "@/lib/admin";
 import { api, getAuthUser, getToken, setAuthUser, setToken } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/admin/settings")({
   component: () => (
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/admin/settings")({
 function SettingsPage() {
   const me = useMe()!;
   const s = useAdmin();
+  const t = useT();
   const [once, setOnce] = useState<{ title: string; values: string[] } | null>(null);
   const [unusedCodesCount, setUnusedCodesCount] = useState<number | null>(null);
 
@@ -166,15 +168,15 @@ function SettingsPage() {
 
   return (
     <>
-      <Section title="Super Admin settings">
+      <Section title={t("Super Admin settings")}>
         <form onSubmit={saveAssoc} className="card-base mb-4 space-y-3 p-4">
-          <p className="font-bold">Association contact number</p>
+          <p className="font-bold">{t("Association contact number")}</p>
           <p className="text-sm text-muted-foreground">
             Shown to visitors on listing and agent pages.{" "}
             {s.association ? "Currently set." : "Not set yet."}
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <AField label="Call number">
+            <AField label={t("Call number")}>
               <input
                 className="input-base"
                 inputMode="tel"
@@ -182,7 +184,7 @@ function SettingsPage() {
                 onChange={(e) => setCall(e.target.value)}
               />
             </AField>
-            <AField label="WhatsApp number">
+            <AField label={t("WhatsApp number")}>
               <input
                 className="input-base"
                 inputMode="tel"
@@ -192,13 +194,13 @@ function SettingsPage() {
             </AField>
           </div>
           <AError error={assocErr} />
-          <button className="btn-primary text-sm">Save number</button>
+          <button className="btn-primary text-sm">{t("Save number")}</button>
         </form>
 
         <form onSubmit={saveEmail} className="card-base mb-4 space-y-3 p-4">
-          <p className="font-bold">Change your email</p>
-          <PwInput label="Current password" value={curPw} onChange={setCurPw} />
-          <AField label="New email">
+          <p className="font-bold">{t("Change your email")}</p>
+          <PwInput label={t("Current password")} value={curPw} onChange={setCurPw} />
+          <AField label={t("New email")}>
             <input
               className="input-base"
               type="email"
@@ -207,27 +209,27 @@ function SettingsPage() {
             />
           </AField>
           <AError error={emailErr} />
-          <button className="btn-primary text-sm">Change email</button>
+          <button className="btn-primary text-sm">{t("Change email")}</button>
         </form>
 
         <form onSubmit={regen} className="card-base mb-4 space-y-3 p-4">
-          <p className="font-bold">Recovery codes</p>
+          <p className="font-bold">{t("Recovery codes")}</p>
           <p className="text-sm text-muted-foreground">
             Unused codes: <strong>{displayedUnusedCodes}</strong> of 5. Each code works once.
             Regenerating deletes the old codes.
           </p>
-          <PwInput label="Current password" value={regenPw} onChange={setRegenPw} />
+          <PwInput label={t("Current password")} value={regenPw} onChange={setRegenPw} />
           <AError error={regenErr} />
-          <button className="btn-primary text-sm">Generate 5 new codes</button>
+          <button className="btn-primary text-sm">{t("Generate 5 new codes")}</button>
         </form>
 
         <form onSubmit={doHandover} className="card-base space-y-3 p-4">
-          <p className="font-bold">Hand over the Super Admin role</p>
+          <p className="font-bold">{t("Hand over the Super Admin role")}</p>
           <p className="text-sm text-muted-foreground">
             You pick an active administrator. Your account is deactivated, the new Super Admin gets
             5 fresh recovery codes, and you are signed out.
           </p>
-          <AField label="Your username">
+          <AField label={t("Your username")}>
             <input
               className="input-base"
               autoComplete="username"
@@ -235,8 +237,8 @@ function SettingsPage() {
               onChange={(e) => setHu(e.target.value)}
             />
           </AField>
-          <PwInput label="Your password" value={hp} onChange={setHp} />
-          <AField label="New Super Admin">
+          <PwInput label={t("Your password")} value={hp} onChange={setHp} />
+          <AField label={t("New Super Admin")}>
             <select
               className="input-base"
               value={target}
@@ -253,7 +255,7 @@ function SettingsPage() {
             </select>
           </AField>
           <AError error={handErr} />
-          <button className="btn-primary text-sm">Hand over role</button>
+          <button className="btn-primary text-sm">{t("Hand over role")}</button>
         </form>
       </Section>
       {once && (

@@ -4,17 +4,15 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { getActiveAgentSession, QUESTIONS, MSG, type Bi } from "@/lib/portal";
 import { api, setToken } from "@/lib/api";
+import { translate, type Lang } from "@/lib/i18n";
+import { getState, useStore } from "@/lib/store";
 
-/** English text with Hausa underneath. */
+/** Renders the active language only (no English/Hausa clash). */
 export function B({ t, className }: { t: Bi; className?: string }) {
-  return (
-    <span className={className}>
-      {t.en}
-      <span className="block text-[0.85em] font-normal text-muted-foreground">{t.ha}</span>
-    </span>
-  );
+  const { lang } = useStore();
+  return <span className={className}>{lang === "ha" ? t.ha : t.en}</span>;
 }
-export const bi = (t: Bi) => `${t.en} / ${t.ha}`;
+export const bi = (t: Bi, lang: Lang = getState().lang) => (lang === "ha" ? t.ha : t.en);
 
 export function ErrorBox({ error }: { error: Bi | null }) {
   if (!error) return null;
@@ -42,6 +40,7 @@ export function SecretInput({
   id: string;
 }) {
   const [show, setShow] = useState(false);
+  const { lang } = useStore();
   return (
     <div>
       <label htmlFor={id} className="mb-1 block text-sm font-semibold">
@@ -64,7 +63,7 @@ export function SecretInput({
         <button
           type="button"
           onClick={() => setShow((s) => !s)}
-          aria-label={show ? "Hide / Ɓoye" : "Show / Nuna"}
+          aria-label={show ? translate(lang, "Hide") : translate(lang, "Show")}
           className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted-foreground"
         >
           {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -83,6 +82,7 @@ export function QuestionSelect({
   onChange: (q: number | null) => void;
   id: string;
 }) {
+  const { lang } = useStore();
   return (
     <div>
       <label htmlFor={id} className="mb-1 block text-sm font-semibold">
@@ -94,10 +94,10 @@ export function QuestionSelect({
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
       >
-        <option value="">— Choose / Zaɓi —</option>
+        <option value="">{lang === "ha" ? "— Zaɓi —" : "— Choose —"}</option>
         {Object.entries(QUESTIONS).map(([k, q]) => (
           <option key={k} value={k}>
-            {q.en} / {q.ha}
+            {lang === "ha" ? q.ha : q.en}
           </option>
         ))}
       </select>
@@ -146,6 +146,7 @@ export function useGuardedAction() {
 
 export function LogoutButton() {
   const navigate = useNavigate();
+  const { lang } = useStore();
   return (
     <button
       className="btn-outline px-3! py-2! text-sm"
@@ -155,7 +156,7 @@ export function LogoutButton() {
         navigate({ to: "/agent" });
       }}
     >
-      <LogOut className="h-4 w-4" /> Log out / Fita
+      <LogOut className="h-4 w-4" /> {translate(lang, "Log out")}
     </button>
   );
 }

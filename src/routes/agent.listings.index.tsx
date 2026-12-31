@@ -7,6 +7,7 @@ import { ConfirmAction, EmptyState } from "@/components/rf/Shell";
 import { B, useGuardedAction } from "@/components/rf/portal-ui";
 import { api, getToken, transformBackendListing } from "@/lib/api";
 import { formatListingPrice, type Listing } from "@/lib/data";
+import { useT } from "@/lib/i18n";
 import { listingSize } from "@/lib/land";
 import { getActiveAgentSession } from "@/lib/portal";
 import { actions, useStore } from "@/lib/store";
@@ -14,14 +15,15 @@ import { actions, useStore } from "@/lib/store";
 export const Route = createFileRoute("/agent/listings/")({ component: MyListings });
 
 const AVAIL: Record<NonNullable<Listing["availability"]>, string> = {
-  available: "Available / Akwai",
-  under_offer: "Under offer / Ana ciniki",
-  taken: "Rented/Sold / An bayar",
+  available: "Available",
+  under_offer: "Under offer",
+  taken: "Rented/Sold",
 };
 
 function MyListings() {
   const { listings, agents } = useStore();
   const guard = useGuardedAction();
+  const t = useT();
   const me = getActiveAgentSession()?.agent.id;
   const [loading, setLoading] = useState(() => Boolean(getToken()));
 
@@ -61,7 +63,7 @@ function MyListings() {
             : "available";
       const updated = await api.agent.updateListing(l.id, { status: backendStatus });
       actions.upsertListing(transformBackendListing(updated), id);
-      toast.success("Updated / An sabunta");
+      toast.success(t("Updated"));
     } catch (raw_err: unknown) {
       const err = (raw_err ?? {}) as { status?: number; message?: string; detail?: string };
       toast.error(err?.message || "Could not update status");
@@ -81,16 +83,16 @@ function MyListings() {
           <B t={{ en: "My listings", ha: "Kadarorina" }} />
         </h1>
         <Link to="/agent/listings/new" className="btn-primary">
-          <Plus className="h-4 w-4" /> New listing / Sabo
+          <Plus className="h-4 w-4" /> {t("New listing")}
         </Link>
       </div>
       {loading && mine.length === 0 ? (
-        <p className="text-muted-foreground">Loading… / Ana lodawa…</p>
+        <p className="text-muted-foreground">{t("Loading…")}</p>
       ) : mine.length === 0 ? (
         <EmptyState
           icon={Plus}
-          title="No listings yet / Babu kadara tukuna"
-          text="Create your first listing. / Ƙirƙiri kadararka ta farko."
+          title={t("No listings yet")}
+          text={t("Create your first listing.")}
         />
       ) : (
         <div className="space-y-3">
@@ -113,7 +115,7 @@ function MyListings() {
                   <p className="font-bold">{l.title}</p>
                   {l.status === "draft" && (
                     <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">
-                      Draft / Daftari
+                      {t("Draft")}
                     </span>
                   )}
                 </div>
@@ -124,14 +126,14 @@ function MyListings() {
               </div>
               {l.status !== "draft" && (
                 <select
-                  aria-label="Availability / Samuwa"
+                  aria-label={t("Availability")}
                   className="input-base w-auto! py-2!"
                   value={l.availability ?? "available"}
                   onChange={(e) => void setAvail(l, e.target.value as Listing["availability"])}
                 >
                   {Object.entries(AVAIL).map(([k, v]) => (
                     <option key={k} value={k}>
-                      {v}
+                      {t(v)}
                     </option>
                   ))}
                 </select>
@@ -141,18 +143,18 @@ function MyListings() {
                 params={{ id: l.id }}
                 className="btn-outline px-3! py-2! text-sm"
               >
-                <Pencil className="h-4 w-4" /> Edit / Gyara
+                <Pencil className="h-4 w-4" /> {t("Edit")}
               </Link>
               <ConfirmAction
                 className="btn-outline px-3! py-2! text-sm"
                 trigger={
                   <>
-                    <Trash2 className="h-4 w-4" /> Remove / Cire
+                    <Trash2 className="h-4 w-4" /> {t("Remove")}
                   </>
                 }
-                title="Remove this listing? / A cire wannan?"
+                title={t("Remove this listing?")}
                 text={l.title}
-                confirmLabel="Remove / Cire"
+                confirmLabel={t("Remove")}
                 onConfirm={() => remove(l)}
               />
             </div>

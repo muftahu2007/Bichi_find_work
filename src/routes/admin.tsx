@@ -14,6 +14,7 @@ import {
   useAdminReady,
 } from "@/lib/admin";
 import { api, getToken, setToken } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { isSurfaceEnabled } from "@/lib/surface";
 
 export const Route = createFileRoute("/admin")({
@@ -49,6 +50,7 @@ function AdminLayout() {
   const ready = useAdminReady();
   const s = useAdmin();
   const me = useMe();
+  const t = useT();
 
   useEffect(() => {
     if (!ready || !me || me.mustChangePw || !getToken()) return;
@@ -68,7 +70,7 @@ function AdminLayout() {
   if (!ready)
     return (
       <Page>
-        <p className="text-muted-foreground">Loading…</p>
+        <p className="text-muted-foreground">{t("Loading…")}</p>
       </Page>
     );
   if (!me)
@@ -99,41 +101,41 @@ function AdminLayout() {
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            The association contact number is not set.{" "}
+            {t("The association contact number is not set.")}{" "}
             {me.role === "super" ? (
               <Link to="/admin/settings" className="underline">
-                Set it in Super Admin settings.
+                {t("Set it in Super Admin settings.")}
               </Link>
             ) : (
-              "Ask the Super Admin to set it."
+              t("Ask the Super Admin to set it.")
             )}
           </span>
         </div>
       )}
       <nav className="mb-5 flex flex-wrap gap-1 border-b pb-3" aria-label="Admin">
         <Link to="/admin" activeOptions={{ exact: true }} className={tab} activeProps={active}>
-          Agents
+          {t("Agents")}
         </Link>
         <Link to="/admin/listings" className={tab} activeProps={active}>
-          Listings
+          {t("Listings")}
         </Link>
         <Link to="/admin/wards" className={tab} activeProps={active}>
-          Wards &amp; areas
+          {t("Wards & areas")}
         </Link>
         <Link to="/admin/audit" className={tab} activeProps={active}>
-          Audit log
+          {t("Audit log")}
         </Link>
         <Link to="/admin/password" className={tab} activeProps={active}>
-          My password
+          {t("My password")}
         </Link>
         {me.role === "super" && (
           <Link to="/admin/administrators" className={tab} activeProps={active}>
-            Administrators
+            {t("Administrators")}
           </Link>
         )}
         {me.role === "super" && (
           <Link to="/admin/settings" className={tab} activeProps={active}>
-            Super Admin
+            {t("Super Admin")}
           </Link>
         )}
       </nav>
@@ -144,17 +146,18 @@ function AdminLayout() {
 
 function TopBar() {
   const me = useMe()!;
+  const t = useT();
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="font-bold">
           {me.name}{" "}
           <span className="text-sm font-normal text-muted-foreground">
-            · {me.username} · {me.role === "super" ? "Super Admin" : "Admin"}
+            · {me.username} · {me.role === "super" ? t("Super Admin") : t("Admin")}
           </span>
         </p>
         <button className="btn-outline px-3! py-2! text-sm" onClick={logout}>
-          <LogOut className="h-4 w-4" /> Log out
+          <LogOut className="h-4 w-4" /> {t("Log out")}
         </button>
       </div>
     </>
@@ -163,6 +166,7 @@ function TopBar() {
 
 function FirstPassword() {
   const me = useMe()!;
+  const t = useT();
   const [cur, setCur] = useState("");
   const [p1, setP1] = useState("");
   const [p2, setP2] = useState("");
@@ -185,18 +189,23 @@ function FirstPassword() {
   };
   return (
     <form onSubmit={submit} className="card-base mx-auto max-w-sm space-y-4 p-5">
-      <h1 className="text-xl font-extrabold">Change your temporary password</h1>
+      <h1 className="text-xl font-extrabold">{t("Change your temporary password")}</h1>
       <p className="text-sm text-muted-foreground">
-        You must choose a new password before using the dashboard.
+        {t("You must choose a new password before using the dashboard.")}
       </p>
-      <PwInput label="Temporary password" value={cur} onChange={setCur} />
-      <PwInput label="New password" value={p1} onChange={setP1} autoComplete="new-password" />
-      <PwInput label="New password again" value={p2} onChange={setP2} autoComplete="new-password" />
+      <PwInput label={t("Temporary password")} value={cur} onChange={setCur} />
+      <PwInput label={t("New password")} value={p1} onChange={setP1} autoComplete="new-password" />
+      <PwInput
+        label={t("New password again")}
+        value={p2}
+        onChange={setP2}
+        autoComplete="new-password"
+      />
       <p className="text-xs text-muted-foreground">
-        At least 8 characters, not common or obvious, and must not contain your username.
+        {t("At least 8 characters, not common or obvious, and must not contain your username.")}
       </p>
       <AError error={error} />
-      <button className="btn-primary w-full">Save new password</button>
+      <button className="btn-primary w-full">{t("Save new password")}</button>
     </form>
   );
 }
@@ -204,6 +213,7 @@ function FirstPassword() {
 type Mode = "login" | "forgot" | "sent" | "reset" | "recovery" | "recovered";
 
 function AdminLogin() {
+  const t = useT();
   const [mode, setMode] = useState<Mode>("login");
   const [username, setUsername] = useState("");
   const [pw, setPw] = useState("");
@@ -330,8 +340,8 @@ function AdminLogin() {
     <div className="mx-auto max-w-sm">
       {mode === "login" && (
         <form onSubmit={login} className="card-base space-y-4 p-5">
-          <h1 className="text-xl font-extrabold">Admin sign in</h1>
-          <AField label="Username">
+          <h1 className="text-xl font-extrabold">{t("Admin sign in")}</h1>
+          <AField label={t("Username")}>
             <input
               className="input-base"
               autoComplete="username"
@@ -339,7 +349,7 @@ function AdminLogin() {
               onChange={(e) => setUsername(e.target.value)}
             />
           </AField>
-          <PwInput label="Password" value={pw} onChange={setPw} />
+          <PwInput label={t("Password")} value={pw} onChange={setPw} />
           {lockedUntil > Date.now() ? (
             <p
               role="alert"
@@ -351,22 +361,22 @@ function AdminLogin() {
             <AError error={error} />
           )}
           <button className="btn-primary w-full">
-            <LogIn className="h-4 w-4" /> Sign in
+            <LogIn className="h-4 w-4" /> {t("Sign in")}
           </button>
           <div className="flex justify-between text-sm font-semibold text-primary">
             <button type="button" onClick={() => go("forgot")}>
-              Forgot password
+              {t("Forgot password")}
             </button>
             <button type="button" onClick={() => go("recovery")}>
-              Use a recovery code
+              {t("Use a recovery code")}
             </button>
           </div>
         </form>
       )}
       {mode === "forgot" && (
         <form onSubmit={forgot} className="card-base space-y-4 p-5">
-          <h1 className="text-xl font-extrabold">Forgot password</h1>
-          <AField label="Your admin email">
+          <h1 className="text-xl font-extrabold">{t("Forgot password")}</h1>
+          <AField label={t("Your admin email")}>
             <input
               className="input-base"
               type="email"
@@ -374,9 +384,9 @@ function AdminLogin() {
               onChange={(e) => setEmail(e.target.value)}
             />
           </AField>
-          <button className="btn-primary w-full">Send reset link</button>
+          <button className="btn-primary w-full">{t("Send reset link")}</button>
           <button type="button" className="btn-outline w-full" onClick={() => go("login")}>
-            Back to sign in
+            {t("Back to sign in")}
           </button>
         </form>
       )}
@@ -386,31 +396,31 @@ function AdminLogin() {
             {MSG_FORGOT}
           </p>
           <button type="button" className="btn-outline w-full" onClick={() => go("login")}>
-            Back to sign in
+            {t("Back to sign in")}
           </button>
         </div>
       )}
       {mode === "reset" && (
         <form onSubmit={reset} className="card-base space-y-4 p-5">
-          <h1 className="text-xl font-extrabold">Choose a new password</h1>
-          <PwInput label="New password" value={pw} onChange={setPw} autoComplete="new-password" />
+          <h1 className="text-xl font-extrabold">{t("Choose a new password")}</h1>
+          <PwInput label={t("New password")} value={pw} onChange={setPw} autoComplete="new-password" />
           <PwInput
-            label="New password again"
+            label={t("New password again")}
             value={p2}
             onChange={setP2}
             autoComplete="new-password"
           />
           <AError error={error} />
-          <button className="btn-primary w-full">Save new password</button>
+          <button className="btn-primary w-full">{t("Save new password")}</button>
         </form>
       )}
       {mode === "recovery" && (
         <form onSubmit={recover} className="card-base space-y-4 p-5">
-          <h1 className="text-xl font-extrabold">Use a recovery code</h1>
+          <h1 className="text-xl font-extrabold">{t("Use a recovery code")}</h1>
           <p className="text-sm text-muted-foreground">
-            For the Super Admin only. Each code works once.
+            {t("For the Super Admin only. Each code works once.")}
           </p>
-          <AField label="Super Admin username">
+          <AField label={t("Super Admin username")}>
             <input
               className="input-base"
               autoComplete="username"
@@ -418,7 +428,7 @@ function AdminLogin() {
               onChange={(e) => setUsername(e.target.value)}
             />
           </AField>
-          <AField label="Recovery code">
+          <AField label={t("Recovery code")}>
             <input
               className="input-base uppercase"
               autoComplete="off"
@@ -427,17 +437,17 @@ function AdminLogin() {
               placeholder="XXXX-XXXX"
             />
           </AField>
-          <PwInput label="New password" value={pw} onChange={setPw} autoComplete="new-password" />
+          <PwInput label={t("New password")} value={pw} onChange={setPw} autoComplete="new-password" />
           <PwInput
-            label="New password again"
+            label={t("New password again")}
             value={p2}
             onChange={setP2}
             autoComplete="new-password"
           />
           <AError error={error} />
-          <button className="btn-primary w-full">Reset Super Admin password</button>
+          <button className="btn-primary w-full">{t("Reset Super Admin password")}</button>
           <button type="button" className="btn-outline w-full" onClick={() => go("login")}>
-            Back to sign in
+            {t("Back to sign in")}
           </button>
         </form>
       )}

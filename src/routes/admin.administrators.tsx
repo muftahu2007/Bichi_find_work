@@ -6,6 +6,7 @@ import { ConfirmAction } from "@/components/rf/Shell";
 import { AError, AField, OnceBox, Section, SuperOnly, useMe } from "@/components/rf/admin-ui";
 import { getAdmin, setAdmin, useAdmin, type Admin } from "@/lib/admin";
 import { api, getToken, type BackendAdminUser } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/admin/administrators")({
   component: () => (
@@ -40,6 +41,7 @@ async function syncBackendAdmins() {
 function AdminsPage() {
   const me = useMe()!;
   const s = useAdmin();
+  const t = useT();
   const [showForm, setShowForm] = useState(false);
   const [once, setOnce] = useState<{ title: string; values: string[] } | null>(null);
 
@@ -62,11 +64,11 @@ function AdminsPage() {
 
   return (
     <Section
-      title="Administrators"
+      title={t("Administrators")}
       action={
         !showForm && (
           <button className="btn-primary text-sm" onClick={() => setShowForm(true)}>
-            <Plus className="h-4 w-4" /> Add administrator
+            <Plus className="h-4 w-4" /> {t("Add administrator")}
           </button>
         )
       }
@@ -82,17 +84,17 @@ function AdminsPage() {
               {a.name}{" "}
               {a.role === "super" && (
                 <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">
-                  Super Admin
+                  {t("Super Admin")}
                 </span>
               )}
               {!a.active && (
                 <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">
-                  Deactivated
+                  {t("Deactivated")}
                 </span>
               )}
               {a.mustChangePw && (
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
-                  Temporary password in use
+                  {t("Temporary password in use")}
                 </span>
               )}
             </p>
@@ -106,15 +108,15 @@ function AdminsPage() {
             (a.active ? (
               <ConfirmAction
                 className="btn-outline text-xs"
-                trigger="Deactivate"
+                trigger={t("Deactivate")}
                 title={`Deactivate ${a.name}?`}
                 text="A deactivated administrator cannot sign in and all their sessions end immediately."
-                confirmLabel="Deactivate"
+                confirmLabel={t("Deactivate")}
                 onConfirm={() => toggle(a.id, false)}
               />
             ) : (
               <button className="btn-outline text-xs" onClick={() => toggle(a.id, true)}>
-                Reactivate
+                {t("Reactivate")}
               </button>
             ))}
         </div>
@@ -131,6 +133,7 @@ function NewAdminForm({
   onDone: () => void;
   onOnce: (o: { title: string; values: string[] }) => void;
 }) {
+  const t = useT();
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -165,23 +168,23 @@ function NewAdminForm({
   return (
     <form onSubmit={submit} className="card-base mb-4 space-y-3 p-4">
       <div className="flex items-center justify-between">
-        <p className="font-bold">New administrator</p>
-        <button type="button" aria-label="Cancel" onClick={onDone}>
+        <p className="font-bold">{t("New administrator")}</p>
+        <button type="button" aria-label={t("Cancel")} onClick={onDone}>
           <X className="h-4 w-4" />
         </button>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <AField label="Full name">
+        <AField label={t("Full name")}>
           <input className="input-base" value={name} onChange={(e) => setName(e.target.value)} />
         </AField>
-        <AField label="Username" hint="3–30 letters, numbers, dots or underscores.">
+        <AField label={t("Username")} hint="3–30 letters, numbers, dots or underscores.">
           <input
             className="input-base"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
           />
         </AField>
-        <AField label="Email">
+        <AField label={t("Email")}>
           <input
             className="input-base"
             type="email"
@@ -189,7 +192,7 @@ function NewAdminForm({
             onChange={(e) => setEmail(e.target.value)}
           />
         </AField>
-        <AField label="Phone (optional)">
+        <AField label={t("Phone (optional)")}>
           <input
             className="input-base"
             inputMode="tel"
@@ -199,7 +202,7 @@ function NewAdminForm({
         </AField>
       </div>
       <AError error={err} />
-      <button className="btn-primary text-sm">Create administrator</button>
+      <button className="btn-primary text-sm">{t("Create administrator")}</button>
     </form>
   );
 }

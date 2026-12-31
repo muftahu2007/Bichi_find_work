@@ -1,7 +1,7 @@
 // Photo checks for listing uploads. Resizing runs only in the browser (inside event handlers).
 export const MAX_PHOTOS = 10;
-export const PHOTO_MIN_MSG = "Add at least 1 photo / Ƙara hoto aƙalla 1";
-export const PHOTO_MAX_MSG = "You can add up to 10 photos / Za ka iya ƙara hotuna har 10";
+export const PHOTO_MIN_MSG = "Add at least 1 photo";
+export const PHOTO_MAX_MSG = "You can add up to 10 photos";
 export const MAX_PHOTO_MB = 8;
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
